@@ -202,3 +202,49 @@ func TestScoreRow(t *testing.T) {
 		t.Errorf("empty row = %q", got)
 	}
 }
+
+// The make eval (slice 28) modes and their flags.
+func TestParseFlagsEvalModes(t *testing.T) {
+	o, err := parseFlags([]string{"-results-dir", "d", "-write", "e.md", "-commit", "abc", "-dirty", "-baseline", "-tolerance", "0.05",
+		"-compile-result", "c.json", "-judgements", "j.csv", "all"})
+	if err != nil || !o.dirty || !o.baseline || o.tolerance != 0.05 || o.commit != "abc" || o.compileResult != "c.json" || o.seed != defaultSeed {
+		t.Errorf("all: %+v, %v", o, err)
+	}
+	if o, err := parseFlags([]string{"-results-dir", "d", "all"}); err != nil || o.tolerance != defaultTolerance {
+		t.Errorf("all default tolerance: %+v, %v", o, err)
+	}
+	for _, good := range [][]string{
+		{"preflight"},
+		{"-results-dir", "d", "-compile-status", "no image", "all"},
+		{"-results-dir", "d", "-compile-status", "failed", "all"},
+		{"-out", "j.csv", "judge-export"},
+		{"-out", "j.csv", "-force", "judge-export"},
+		{"-judgements", "j.csv", "-write", "e.md", "-results-dir", "d", "judge-score"},
+		{"-judgements", "j.csv", "judge-ai"},
+		{"-judgements", "j.csv", "-sample", "50", "-force", "judge-ai"},
+	} {
+		if _, err := parseFlags(good); err != nil {
+			t.Errorf("parseFlags(%q) = %v", good, err)
+		}
+	}
+	for _, bad := range [][]string{
+		{"all"}, // no results folder
+		{"-results-dir", "d", "-n", "5", "all"},
+		{"-results-dir", "d", "-tolerance", "-0.1", "all"},
+		{"-results-dir", "d", "-tolerance", "1", "all"},
+		{"-results-dir", "d", "-compile-status", "broken", "all"},
+		{"-results-dir", "d", "-compile-status", "failed", "-compile-result", "c.json", "all"},
+		{"judge-export"},
+		{"judge-score"},
+		{"-write", "e.md", "preflight"},
+		{"-write", "e.md", "-out", "j.csv", "judge-export"},
+		{"judge-ai"}, // no sheet
+		{"-judgements", "j.csv", "-sample", "-1", "judge-ai"},
+		{"-judgements", "j.csv", "-sample", "50", "judge-score"},
+		{"-judgements", "j.csv", "-write", "e.md", "judge-ai"},
+	} {
+		if _, err := parseFlags(bad); err == nil {
+			t.Errorf("parseFlags(%q): no error", bad)
+		}
+	}
+}

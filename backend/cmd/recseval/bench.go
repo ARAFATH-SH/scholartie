@@ -27,7 +27,7 @@ const benchWarmup = 10
 // stamp, the ranking, the tags and the connection statuses), as the recommendation usecase
 // does it against this database, for o.queries random sample users. HTTP, the session check
 // and Redis are not in it; they add a few milliseconds.
-func bench(ctx context.Context, pool *pgxpool.Pool, s samples, scores recommendationusecase.ScoreMap, o options, out io.Writer) error {
+func bench(ctx context.Context, pool *pgxpool.Pool, s samples, scores recommendationusecase.ScoreMap, o options, out io.Writer) (Timing, error) {
 	logger := slog.New(slog.DiscardHandler)
 	social := socialusecase.New(socialpg.NewStore(pool), postgres.NewTransactor(pool), nil, nil, nil, logger)
 	svc := recommendationusecase.New(recommendationpg.NewStore(pool), noCache{}, relations{social: social}, scores, logger)
@@ -41,7 +41,7 @@ func bench(ctx context.Context, pool *pgxpool.Pool, s samples, scores recommenda
 		res, err := svc.People(ctx, u.id, recommendationusecase.MaxLimit)
 		took := time.Since(start)
 		if err != nil {
-			return fmt.Errorf("recommendations for %s: %w", short(u.id), err)
+			return Timing{}, fmt.Errorf("recommendations for %s: %w", short(u.id), err)
 		}
 		if res.State == recommendationdomain.StateReady && len(res.Items) == 0 {
 			fmt.Fprintf(out, "  note: %s got no recommendations\n", short(u.id))
@@ -70,10 +70,10 @@ func bench(ctx context.Context, pool *pgxpool.Pool, s samples, scores recommenda
 
 	plan, err := explainRank(ctx, pool, users[benchWarmup].id)
 	if err != nil {
-		return err
+		return Timing{}, err
 	}
 	fmt.Fprintf(out, "\nEXPLAIN (ANALYZE, BUFFERS) of the ranking query for user %s:\n\n%s\n", short(users[benchWarmup].id), plan)
-	return nil
+	return timingOf(times), nil
 }
 
 // percentile is the nearest-rank percentile of sorted times.
@@ -153,7 +153,7 @@ func (r relations) Statuses(ctx context.Context, viewerID string, ids []string) 
 // GET /projects/{id}/recommended-researchers for o.queries random sample projects (the owner
 // check is not in it: the project module reads one row for it), then EXPLAIN ANALYZE of
 // both ranking queries.
-func benchProjects(ctx context.Context, pool *pgxpool.Pool, s samples, ps projectSamples, people, projects recommendationusecase.ScoreMap, o options, out io.Writer) error {
+func benchProjects(ctx context.Context, pool *pgxpool.Pool, s samples, ps projectSamples, people, projects recommendationusecase.ScoreMap, o options, out io.Writer) (toProjectT, toProfileT Timing, err error) {
 	logger := slog.New(slog.DiscardHandler)
 	social := socialusecase.New(socialpg.NewStore(pool), postgres.NewTransactor(pool), nil, nil, nil, logger)
 	store := recommendationpg.NewStore(pool)
@@ -167,7 +167,7 @@ func benchProjects(ctx context.Context, pool *pgxpool.Pool, s samples, ps projec
 	for i, u := range users {
 		start := time.Now()
 		if _, err := svc.Projects(ctx, u.id, recommendationusecase.MaxLimit); err != nil {
-			return fmt.Errorf("project recommendations for %s: %w", short(u.id), err)
+			return Timing{}, Timing{}, fmt.Errorf("project recommendations for %s: %w", short(u.id), err)
 		}
 		if i >= benchWarmup {
 			toProject = append(toProject, time.Since(start))
@@ -183,7 +183,7 @@ func benchProjects(ctx context.Context, pool *pgxpool.Pool, s samples, ps projec
 	for i, p := range projs {
 		start := time.Now()
 		if _, err := svc.ProjectResearchers(ctx, p.ownerID, p.id); err != nil {
-			return fmt.Errorf("researchers for %s: %w", short(p.id), err)
+			return Timing{}, Timing{}, fmt.Errorf("researchers for %s: %w", short(p.id), err)
 		}
 		if i >= benchWarmup {
 			toProfile = append(toProfile, time.Since(start))
@@ -207,11 +207,11 @@ func benchProjects(ctx context.Context, pool *pgxpool.Pool, s samples, ps projec
 	}{{"RankProjects", recommendationpg.RankProjectsSQL, users[benchWarmup].id}, {"RankResearchers", recommendationpg.RankResearchersSQL, projs[benchWarmup].id}} {
 		plan, err := explainWith(ctx, pool, x.sql, x.id)
 		if err != nil {
-			return err
+			return Timing{}, Timing{}, err
 		}
 		fmt.Fprintf(out, "\nEXPLAIN (ANALYZE, BUFFERS) of %s for %s:\n\n%s\n", x.name, short(x.id), plan)
 	}
-	return nil
+	return timingOf(toProject), timingOf(toProfile), nil
 }
 
 // explainWith runs a ranking query's text under EXPLAIN ANALYZE with the endpoint's settings.

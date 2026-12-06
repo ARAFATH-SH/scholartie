@@ -76,3 +76,20 @@ func TestLoadAssistant(t *testing.T) {
 		})
 	}
 }
+
+// LoadAssistant reads the ASSISTANT_* settings alone, with the same rules as Load.
+func TestLoadAssistantAlone(t *testing.T) {
+	a, err := LoadAssistant(env(map[string]string{"ASSISTANT_BASE_URL": "https://api.example.com/v1/", "ASSISTANT_MODEL": "m",
+		"ASSISTANT_PROVIDER_NAME": "Example", "ASSISTANT_API_KEY": testAssistantKey}))
+	if err != nil || !a.Enabled || a.BaseURL != "https://api.example.com/v1" || a.Model != "m" || a.APIKey != testAssistantKey {
+		t.Errorf("assistant = %+v, %v", a, err)
+	}
+	if a, err := LoadAssistant(env(nil)); err != nil || a.Enabled {
+		t.Errorf("not configured: %+v, %v", a, err)
+	}
+	_, err = LoadAssistant(env(map[string]string{"APP_ENV": "production", "ASSISTANT_BASE_URL": "http://api.example.com/v1",
+		"ASSISTANT_MODEL": "m", "ASSISTANT_PROVIDER_NAME": "E", "ASSISTANT_API_KEY": testAssistantKey}))
+	if err == nil || !strings.Contains(err.Error(), "https://") || strings.Contains(err.Error(), testAssistantKey) {
+		t.Errorf("http in production: %v", err)
+	}
+}

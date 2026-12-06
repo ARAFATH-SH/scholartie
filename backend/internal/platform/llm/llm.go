@@ -13,8 +13,10 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Defaults.
@@ -25,6 +27,8 @@ const (
 	// maxResponseBytes caps what is read of an answer.
 	maxResponseBytes = 1 << 20
 	retryDelay       = 300 * time.Millisecond
+	// maxProviderMessage bounds the provider's error message kept in an Error.
+	maxProviderMessage = 300
 )
 
 // Config is the client's settings. APIKey may be empty (a local Ollama needs none).
@@ -39,8 +43,11 @@ type Config struct {
 	// for a provider that refuses the field.
 	JSONMode   bool
 	RetryDelay time.Duration // tests shorten it
-	HTTPClient *http.Client
-	Logger     *slog.Logger
+	// MaxAttempts is how many times Complete tries a retryable failure: 0 means 2 (one
+	// retry); a caller that paces its own retries sets 1.
+	MaxAttempts int
+	HTTPClient  *http.Client
+	Logger      *slog.Logger
 }
 
 // Client calls the chat completions API.
@@ -60,6 +67,9 @@ func New(c Config) *Client {
 	if c.RetryDelay <= 0 {
 		c.RetryDelay = retryDelay
 	}
+	if c.MaxAttempts <= 0 {
+		c.MaxAttempts = 2
+	}
 	if c.HTTPClient == nil {
 		// No client-wide timeout: each attempt has its own context deadline.
 		c.HTTPClient = &http.Client{}
@@ -74,19 +84,37 @@ func New(c Config) *Client {
 func (c *Client) Model() string { return c.c.Model }
 
 // Request is one chat: a system and a user message. MaxTokens 0 means the client's.
+// ReasoningEffort, when set, is sent as reasoning_effort (reasoning models such as
+// openai/gpt-oss-*; others refuse it), and HideReasoning sends include_reasoning false.
 type Request struct {
-	System    string
-	User      string
-	MaxTokens int
-	JSON      bool
+	System          string
+	User            string
+	MaxTokens       int
+	JSON            bool
+	ReasoningEffort string
+	HideReasoning   bool
 }
 
-// Error is a failed call. It says what failed, never what was sent or answered.
+// Usage is the provider's token count for one answer; zero when it sent none.
+type Usage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	TotalTokens      int `json:"total_tokens"`
+}
+
+// Error is a failed call. Error() says what failed, never what was sent or answered.
+// Code and Message are the provider's own error code and message from the response body
+// (cut to 300 characters), for a developer's command to print; the API never shows them.
+// RetryAfter is the wait the provider asked for (Retry-After, or Groq's
+// x-ratelimit-reset-requests or x-ratelimit-reset-tokens on a 429), 0 when none.
 type Error struct {
-	Status    int  // the HTTP status, 0 when there was no answer
-	Timeout   bool // the attempt or the caller's deadline ended
-	Retryable bool
-	reason    string
+	Status     int  // the HTTP status, 0 when there was no answer
+	Timeout    bool // the attempt or the caller's deadline ended
+	Retryable  bool
+	Code       string
+	Message    string
+	RetryAfter time.Duration
+	reason     string
 }
 
 func (e *Error) Error() string {
@@ -106,12 +134,14 @@ type responseFormat struct {
 }
 
 type chatRequest struct {
-	Model          string          `json:"model"`
-	Messages       []message       `json:"messages"`
-	Temperature    float64         `json:"temperature"`
-	MaxTokens      int             `json:"max_tokens"`
-	Stream         bool            `json:"stream"`
-	ResponseFormat *responseFormat `json:"response_format,omitempty"`
+	Model            string          `json:"model"`
+	Messages         []message       `json:"messages"`
+	Temperature      float64         `json:"temperature"`
+	MaxTokens        int             `json:"max_tokens"`
+	Stream           bool            `json:"stream"`
+	ResponseFormat   *responseFormat `json:"response_format,omitempty"`
+	ReasoningEffort  string          `json:"reasoning_effort,omitempty"`
+	IncludeReasoning *bool           `json:"include_reasoning,omitempty"`
 }
 
 type chatResponse struct {
@@ -120,26 +150,42 @@ type chatResponse struct {
 			Content string `json:"content"`
 		} `json:"message"`
 	} `json:"choices"`
+	Usage Usage `json:"usage"`
+}
+
+// errorBody is the OpenAI-compatible error answer: {"error": {"message", "type", "code"}}.
+type errorBody struct {
+	Error struct {
+		Message string          `json:"message"`
+		Type    string          `json:"type"`
+		Code    json.RawMessage `json:"code"`
+	} `json:"error"`
 }
 
 // Complete sends the chat and returns the answer's text. It tries again once after a
 // network error, a 429 or a 5xx, when the caller's context leaves time.
 func (c *Client) Complete(ctx context.Context, r Request) (string, error) {
+	answer, _, err := c.CompleteUsage(ctx, r)
+	return answer, err
+}
+
+// CompleteUsage is Complete that also returns the provider's token count.
+func (c *Client) CompleteUsage(ctx context.Context, r Request) (string, Usage, error) {
 	body, err := c.body(r)
 	if err != nil {
-		return "", err
+		return "", Usage{}, err
 	}
 	var last error
-	for attempt := 1; attempt <= 2; attempt++ {
+	for attempt := 1; attempt <= c.c.MaxAttempts; attempt++ {
 		if attempt > 1 {
 			select {
 			case <-ctx.Done():
-				return "", &Error{Timeout: true, reason: "deadline reached before the retry"}
+				return "", Usage{}, &Error{Timeout: true, reason: "deadline reached before the retry"}
 			case <-time.After(c.c.RetryDelay):
 			}
 		}
 		started := time.Now()
-		answer, err := c.attempt(ctx, body)
+		answer, usage, err := c.attempt(ctx, body)
 		var e *Error
 		status := 0
 		if errors.As(err, &e) {
@@ -148,14 +194,14 @@ func (c *Client) Complete(ctx context.Context, r Request) (string, error) {
 		c.c.Logger.DebugContext(ctx, "llm call", slog.Int("attempt", attempt), slog.Int("status", status),
 			slog.Int64("latency_ms", time.Since(started).Milliseconds()), slog.Bool("ok", err == nil))
 		if err == nil {
-			return answer, nil
+			return answer, usage, nil
 		}
 		last = err
 		if e == nil || !e.Retryable || ctx.Err() != nil {
 			break
 		}
 	}
-	return "", last
+	return "", Usage{}, last
 }
 
 func (c *Client) body(r Request) ([]byte, error) {
@@ -172,6 +218,11 @@ func (c *Client) body(r Request) ([]byte, error) {
 	if r.JSON && c.c.JSONMode {
 		req.ResponseFormat = &responseFormat{Type: "json_object"}
 	}
+	req.ReasoningEffort = r.ReasoningEffort
+	if r.HideReasoning {
+		f := false
+		req.IncludeReasoning = &f
+	}
 	b, err := json.Marshal(req)
 	if err != nil {
 		return nil, &Error{reason: "request not encoded"}
@@ -179,12 +230,12 @@ func (c *Client) body(r Request) ([]byte, error) {
 	return b, nil
 }
 
-func (c *Client) attempt(ctx context.Context, body []byte) (string, error) {
+func (c *Client) attempt(ctx context.Context, body []byte) (string, Usage, error) {
 	actx, cancel := context.WithTimeout(ctx, c.c.Timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(actx, http.MethodPost, c.c.BaseURL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
-		return "", &Error{reason: "request not built"}
+		return "", Usage{}, &Error{reason: "request not built"}
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
@@ -196,25 +247,61 @@ func (c *Client) attempt(ctx context.Context, body []byte) (string, error) {
 		// The error may quote the URL, never the body or the key; it is not passed on.
 		if actx.Err() != nil {
 			// A timed-out attempt may succeed again when the caller's deadline allows.
-			return "", &Error{Timeout: true, Retryable: ctx.Err() == nil, reason: "no answer in time"}
+			return "", Usage{}, &Error{Timeout: true, Retryable: ctx.Err() == nil, reason: "no answer in time"}
 		}
-		return "", &Error{Retryable: true, reason: "provider not reachable"}
+		return "", Usage{}, &Error{Retryable: true, reason: "provider not reachable"}
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 		retry := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500
-		return "", &Error{Status: resp.StatusCode, Retryable: retry, reason: "provider refused the request"}
+		e := &Error{Status: resp.StatusCode, Retryable: retry, reason: "provider refused the request", RetryAfter: retryAfter(resp)}
+		var eb errorBody
+		if json.Unmarshal(b, &eb) == nil {
+			e.Code = strings.Trim(string(eb.Error.Code), `"`)
+			if e.Code == "" || e.Code == "null" {
+				e.Code = eb.Error.Type
+			}
+			e.Message = cut(strings.TrimSpace(eb.Error.Message), maxProviderMessage)
+		}
+		return "", Usage{}, e
 	}
 	var out chatResponse
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponseBytes)).Decode(&out); err != nil {
 		if actx.Err() != nil {
-			return "", &Error{Timeout: true, Retryable: ctx.Err() == nil, reason: "no answer in time"}
+			return "", Usage{}, &Error{Timeout: true, Retryable: ctx.Err() == nil, reason: "no answer in time"}
 		}
-		return "", &Error{Status: resp.StatusCode, reason: "answer not readable"}
+		return "", Usage{}, &Error{Status: resp.StatusCode, reason: "answer not readable"}
 	}
 	if len(out.Choices) == 0 || strings.TrimSpace(out.Choices[0].Message.Content) == "" {
-		return "", &Error{Status: resp.StatusCode, reason: "empty answer"}
+		return "", out.Usage, &Error{Status: resp.StatusCode, reason: "empty answer"}
 	}
-	return out.Choices[0].Message.Content, nil
+	return out.Choices[0].Message.Content, out.Usage, nil
+}
+
+// retryAfter reads the wait a provider asks for: Retry-After in seconds, else (Groq) the
+// longer of x-ratelimit-reset-requests and x-ratelimit-reset-tokens, durations such as
+// "7.66s" or "2m59.56s". 0 when there is none or it cannot be read.
+func retryAfter(resp *http.Response) time.Duration {
+	if v := strings.TrimSpace(resp.Header.Get("Retry-After")); v != "" {
+		if n, err := strconv.ParseFloat(v, 64); err == nil && n >= 0 {
+			return time.Duration(n * float64(time.Second))
+		}
+	}
+	var longest time.Duration
+	for _, h := range []string{"X-Ratelimit-Reset-Requests", "X-Ratelimit-Reset-Tokens"} {
+		if d, err := time.ParseDuration(strings.TrimSpace(resp.Header.Get(h))); err == nil && d > longest {
+			longest = d
+		}
+	}
+	return longest
+}
+
+// cut shortens s to at most n characters.
+func cut(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	r := []rune(s)
+	return string(r[:n]) + "…"
 }

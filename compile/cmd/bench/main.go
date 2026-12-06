@@ -8,6 +8,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -15,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/ARAFATH-SH/researchsphere/compile/internal/docker"
@@ -27,14 +29,15 @@ func main() {
 	dir := flag.String("dir", "bench/sample", "the sample project")
 	runs := flag.Int("runs", 5, "compiles to time")
 	image := flag.String("image", os.Getenv("COMPILE_IMAGE"), "the sandbox image")
+	jsonOut := flag.String("json", "", "also write the result as JSON to this file (make eval reads it)")
 	flag.Parse()
-	if err := run(*dir, *runs, *image); err != nil {
+	if err := run(*dir, *runs, *image, *jsonOut); err != nil {
 		fmt.Fprintln(os.Stderr, "bench:", err)
 		os.Exit(1)
 	}
 }
 
-func run(dir string, runs int, image string) error {
+func run(dir string, runs int, image, jsonOut string) error {
 	if image == "" {
 		image = "researchsphere-compile:dev"
 	}
@@ -71,7 +74,31 @@ func run(dir string, runs int, image string) error {
 	slices.Sort(times)
 	fmt.Printf("\nNFR-3 sample: %s pages, %d runs, p50 %.2f s, max %.2f s (target: under 20 s): %s\n",
 		pages, runs, times[len(times)/2].Seconds(), times[len(times)-1].Seconds(), verdict(times[len(times)-1]))
-	return nil
+	if jsonOut == "" {
+		return nil
+	}
+	return writeJSON(jsonOut, result{Pages: atoi(pages), Runs: runs, P50: times[len(times)/2].Seconds(), Max: times[len(times)-1].Seconds()})
+}
+
+// result is what -json writes: the shape backend/cmd/recseval reads as CompileTiming.
+type result struct {
+	Pages int     `json:"pages"`
+	Runs  int     `json:"runs"`
+	P50   float64 `json:"p50_s"`
+	Max   float64 `json:"max_s"`
+}
+
+func writeJSON(path string, r result) error {
+	b, err := json.Marshal(r)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, '\n'), 0o600)
+}
+
+func atoi(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
 }
 
 func verdict(d time.Duration) string {

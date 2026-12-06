@@ -1,11 +1,115 @@
 # Evaluation: collaborator and project matching (NFR-6, AI-2.2, AI-3.1, AI-2.3), semantic search (AI-5.2) and speed (NFR-1)
 
-What is measured, how, and the results. Run on 2026-11-15 (slice 17, chunk 17.1),
+What is measured, how, and the results. First written on 2026-11-15 (slice 17, chunk 17.1),
 2026-11-16 (slice 18, chunk 18.1: the two search sections) and 2026-11-17 (slice 19, chunk
-19.2: the project matching section at the end). Each section says which `make`
-command reproduces it. All five commands run `cmd/recseval`, read the development database only
-and refuse anything else. They need `APP_ENV=development`, which you
-can pass on the command line: `make eval-recs APP_ENV=development`.
+19.2: the project matching section). Each section says which `make` command reproduces it.
+The commands run `cmd/recseval`, read the development database (and, for venues, the test
+database) only and refuse anything else. They need `APP_ENV=development`, which you can pass
+on the command line: `make eval APP_ENV=development`.
+
+**One command (slice 28).** `make eval` runs every quality measurement and benchmark below,
+except the calibrations, in a fixed order with fixed seeds (data 16, draws 17), after
+checking that the sample data and its labels exist. It prints one summary and writes:
+- `docs/evaluation/results-<date>.json`: the model, commit, seeds, dataset sizes and every
+  metric of the run, machine-readable;
+- the **generated blocks** of this document, between `<!-- eval:NAME:begin -->` and
+  `<!-- eval:NAME:end -->` markers. Everything outside the markers is written by hand and
+  kept as it is. Numbers quoted in the hand-written text carry the date they were measured;
+  the blocks hold the latest run.
+
+It fails (exit code 1) when an NFR-1 p95 is 2 s or more, NFR-3 ran and took 20 s or more, or
+a quality metric is more than `tolerance` (absolute, default 0.02) below
+`docs/evaluation/baseline.json`. Timings are compared with their targets only, never with
+the baseline, because they depend on the machine. `make eval baseline=1` keeps a run with no
+missed target as the new baseline; review it and commit it. A run on other dataset sizes is
+not comparable with the baseline and fails as such. The NFR-3 compile benchmark runs only
+when the compile image exists (`make compile-image`). `make eval` empties the test
+database's venues (as `make eval-venues` does), so do not run it while `make test` runs. A
+manual GitHub Actions workflow (`AI evaluation`, `.github/workflows/eval.yml`) builds the
+sample data from scratch, runs `make eval` and keeps the JSON as an artifact.
+
+## Latest run (`make eval`)
+
+<!-- eval:summary:begin (written by make eval; do not edit by hand) -->
+**Latest `make eval`.** Run 2026-12-06 11:17 UTC, commit bf9f7c1e0cda (with uncommitted changes), model `intfloat/multilingual-e5-base@d128750597153bb5987e10b1c3493a34e5a4502a`, seeds 16 (data) and 17 (draws). Data: 10000 sample profiles (8012 tuning, 1988 test) in 20 clusters, 778 tuning and 222 test sample projects (107 test projects with an abstract), 200 sample venues (161 with a deadline ahead), 40 search queries.
+
+| Area | Metric | Value | Baseline | Target / tolerance | Status |
+| --- | --- | ---: | ---: | --- | --- |
+| Collaborator matching (NFR-6) | Recall@10 capped, same main cluster | 0.9577 | 0.9577 | -0.02 | ok |
+| Collaborator matching (NFR-6) | Precision@10, same main cluster | 0.9577 | 0.9577 | -0.02 | ok |
+| Collaborator matching (NFR-6) | Standard recall@10, same main cluster | 0.0192 |  |  | reference |
+| Collaborator matching (NFR-6) | Recall@10 capped, shared cluster | 0.9867 | 0.9867 | -0.02 | ok |
+| Collaborator matching (NFR-6) | Precision@10, shared cluster | 0.9867 | 0.9867 | -0.02 | ok |
+| Collaborator matching (NFR-6) | Standard recall@10, shared cluster | 0.0129 |  |  | reference |
+| Project matching (AI-3.1, AI-2.3) | Profile -> project recall@10 capped | 0.9546 | 0.9546 | -0.02 | ok |
+| Project matching (AI-3.1, AI-2.3) | Profile -> project precision@10 | 0.9546 | 0.9546 | -0.02 | ok |
+| Project matching (AI-3.1, AI-2.3) | Project -> profile recall@10 capped | 0.9995 | 0.9995 | -0.02 | ok |
+| Project matching (AI-3.1, AI-2.3) | Project -> profile precision@10 | 0.9995 | 0.9995 | -0.02 | ok |
+| Semantic search (AI-5.2) | Hybrid P@10, en (20 queries) | 0.9250 | 0.9250 | -0.02 | ok |
+| Semantic search (AI-5.2) | Hybrid P@10, bn (20 queries) | 0.6700 | 0.6700 | -0.02 | ok |
+| Semantic search (AI-5.2) | Hybrid P@10, all (40 queries) | 0.7975 | 0.7975 | -0.02 | ok |
+| Semantic search (AI-5.2) | Keyword-only P@10, all | 0.0000 |  |  | reference |
+| Venue ranking (NFR-6, AI-6) | Top-5 accuracy (95% Wilson interval) | 1.0000 (0.965 to 1.000, n = 107) | 1.0000 | -0.02 | ok |
+| Venue ranking (NFR-6, AI-6) | Precision@5 | 0.9570 | 0.9570 | -0.02 | ok |
+| Venue ranking (NFR-6, AI-6) | Top-5 accuracy of 5 random open venues | 0.2273 |  |  | reference |
+| Speed (NFR-1) | People recommendations p95 | 5.03 ms |  | under 2 s | met |
+| Speed (NFR-1) | Project recommendations (profile -> project) p95 | 8.22 ms |  | under 2 s | met |
+| Speed (NFR-1) | Recommended researchers (project -> profile) p95 | 2.55 ms |  | under 2 s | met |
+| Speed (NFR-1) | Venue recommendations p95 | 7.40 ms |  | under 2 s | met |
+| Speed (NFR-1) | Researcher search, cold query vector p95 | 73.51 ms |  | under 2 s | met |
+| Speed (NFR-1) | Researcher search, cached query vector p95 | 22.86 ms |  | under 2 s | met |
+| Speed (NFR-3) | 10-page compile, slowest run | 2.68 s (p50 2.44 s, 5 runs) |  | under 20 s | met |
+
+Result: PASS.
+
+Note: the judgement sheet has 250 results not yet judged by a person and no list judged by the AI judge, so the judged numbers are left out.
+<!-- eval:summary:end -->
+
+## How to read these numbers
+
+**What each measure says, in plain words.**
+- **Recall@10 (capped)**, the NFR-6 headline: of the relevant people a list of 10 *could*
+  show, the share it does show. 1.0 means every one of the 10 is relevant (or, when fewer
+  than 10 are relevant, all of them are listed).
+- **Precision@10 / P@10**: the share of the 10 shown that are relevant. A shorter list still
+  divides by 10, so returning nothing is never rewarded.
+- **Standard recall@10**: the share of *all* relevant people found in the top 10. With about
+  500 relevant people per query it can never exceed 0.02, so it measures the list length,
+  not the matching. It is shown for completeness only.
+- **Top-5 accuracy** (venues): the share of projects with at least one relevant venue among
+  the five shown. **Precision@5**: the share of the five that are relevant.
+- **95% Wilson interval**: the range the true top-5 accuracy probably lies in, given only
+  the number of test projects. It ignores the template bias below.
+- **Chance level**: what five venues drawn at random would score; a ranking is only useful
+  well above it.
+- **p95**: 95 of 100 calls were at least this fast. NFR-1 asks for under 2 s.
+
+**Why the template numbers are optimistic.** The sample profiles, projects and venues are
+written from 20 cluster templates (`cmd/seedsample/content`). Profiles of one cluster share
+many exact words and phrases, and each cluster has its own venues, so "same cluster" is easy
+to recognise. Real researchers describe the same field in different words, work across
+fields, and real calls for papers are broad. The held-out test split keeps the queries
+unseen by the calibration, but not the templates. Read the template numbers as "the pipeline
+works end to end and nothing broke since the baseline", not as the quality real users will
+see.
+
+**The Bangla finding.** Plain-language Bangla queries find the right researchers clearly
+less often than English ones: hybrid P@10 0.655 against 0.920 on 2026-11-16 (the search block
+below has the latest numbers). The likely cause is language bias in the multilingual model:
+a Bangla query sits close to Bangla-language profiles of any field, and only about 15% of the
+sample profiles have Bangla text. For a user, a Bangla search may show researchers who wrote
+in Bangla before those who work on the topic. Fixes to try are listed under the search
+section; each is measured with the same fixed queries.
+
+**What the human-judged numbers add.** `make eval-judge` runs 20 hand-written queries (10
+English, 10 Bangla) and 10 hand-written fictional project abstracts against the development
+data as the product does, and a person marks each result relevant or not. No template label
+decides relevance, the project text is not from the templates, and the venues are the real
+imported venues. The numbers are a sanity check, not a benchmark: 20 queries and 10
+projects, one judge, and wide uncertainty (one query more or less moves P@10 by several
+points). An optional AI judge (`make eval-judge-ai`) can judge every result too; its numbers
+are always labelled "AI-judged, not human" and never stand in for a person's. See
+"Human-judged sanity check" at the end.
 
 ## Setup
 
@@ -119,16 +223,33 @@ cluster of the other. Same main cluster is included. About 30% of sample profile
 cluster, so a query has about 850 related candidates instead of about 500. The definitions of
 the three measures are unchanged, with R(q) taken under this rule.
 
-**Results (2026-11-15, test split, 1,988 queries, 9,999 candidates):**
+**Results.** The block below is the latest `make eval` (or the first run, 2026-11-15, until
+one is made). "Random" pairs in the score table are each test query with 200 random sample
+profiles from both splits (seed 17), drawn whatever their rank.
+
+<!-- eval:people-quality:begin (written by make eval; do not edit by hand) -->
+**Results (2026-12-06, test split, 1988 queries, 9999 candidates):**
 
 | Metric | Same main cluster (NFR-6, headline) | Shared main or second cluster |
 | --- | ---: | ---: |
 | Mean \|R(q)\| | 500.2 | 847.0 |
-| **Recall@10 (capped)** | **0.9585** | 0.9863 |
-| Precision@10 | 0.9585 | 0.9863 |
+| **Recall@10 (capped)** | **0.9577** | 0.9867 |
+| Precision@10 | 0.9577 | 0.9867 |
 | Standard recall@10 (ceiling ≈ 10 / \|R(q)\|) | 0.0192 | 0.0129 |
 
-**The main-cluster misses.** Of the 19,880 top-10 items (1,988 queries × 10), 825 (4.1%)
+Top-10 items outside the query's main cluster: 840 of 19880; 576 of them (68.6%) share the main or second cluster.
+
+| Score of | Pairs | Mean | p10 | p25 | p50 | p75 | p90 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| random same | 19841 | 52.8 | 2 | 13 | 58 | 90 | 97 |
+| random other | 377759 | 3.4 | 0 | 0 | 1 | 3 | 9 |
+| top10 same | 19040 | 97.4 | 94 | 97 | 99 | 99 | 100 |
+| top10 other | 840 | 92.1 | 83 | 90 | 95 | 98 | 99 |
+| top10 other, related | 576 | 95.4 | 90 | 94 | 97 | 98 | 99 |
+| top10 other, unrelated | 264 | 84.9 | 63 | 81 | 89 | 95 | 97 |
+<!-- eval:people-quality:end -->
+
+**The main-cluster misses (2026-11-15).** Of the 19,880 top-10 items (1,988 queries × 10), 825 (4.1%)
 are outside the query's main cluster.
 - 552 of the 825 (66.9%) share the main or second cluster with the query. They are in a
   related field.
@@ -136,19 +257,9 @@ are outside the query's main cluster.
   vocabulary between clusters and the 10% of profiles with noise tags.
 
 **Score distributions.** The score map is the one fitted on the tuning split; it was not
-refitted (see below). "Random" pairs are each test query with 200 random sample profiles from
-both splits (seed 17), drawn whatever their rank.
+refitted (see below). The score table is in the block above.
 
-| Score of | Pairs | Mean | p10 | p25 | p50 | p75 | p90 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Random pairs, same main cluster | 19,841 | 52.8 | 2 | 13 | 58 | 90 | 97 |
-| Random pairs, different main cluster | 377,759 | 3.4 | 0 | 0 | 1 | 3 | 9 |
-| Top-10 items, same main cluster | 19,055 | 97.4 | 94 | 97 | 99 | 99 | 100 |
-| Top-10 items, different main cluster | 825 | 91.1 | 80 | 90 | 95 | 98 | 99 |
-| … of them sharing a second cluster | 552 | 95.3 | 90 | 94 | 97 | 98 | 99 |
-| … of them sharing no cluster | 273 | 82.6 | 54 | 80 | 89 | 95 | 97 |
-
-**Why the two groups' top-10 scores are close (97.4 and 91.1).** The score is a fixed
+**Why the two groups' top-10 scores are close (97.4 and 91.1 on 2026-11-15).** The score is a fixed
 increasing function of cosine similarity and nothing else (AI-2.4). A profile reaches someone's
 top 10 only by being among the 10 most similar of 9,999. So every top-10 item has a high
 cosine, whatever its cluster, and gets a high score.
@@ -315,13 +426,17 @@ reported for hybrid mode, keyword mode (`mode=keyword`, the slice 12 search alon
 reference, the meaning side alone. Nothing is tuned: k = 60 is the original RRF paper's value,
 and 50 candidates per side is the chunk's design.
 
-**Results (2026-11-16), per query:**
+**Results.** The block below is the latest `make eval` (until one is made, the first run of
+2026-11-16).
+
+<!-- eval:search-quality:begin (written by make eval; do not edit by hand) -->
+**Results (2026-12-06), per query** (candidates: the 1988 TEST split sample profiles):
 
 | Cluster | Lang | Query | Hybrid P@10 | Keyword P@10 (results) | Meaning only P@10 |
 | --- | --- | --- | ---: | ---: | ---: |
 | medical_imaging | en | software that spots disease in pictures taken inside the body | 1.0 | 0.0 (0) | 1.0 |
-| medical_imaging | bn | শরীরের ভেতরের ছবি দেখে অসুখ ধরতে পারে এমন যন্ত্র | 0.8 | 0.0 (0) | 0.8 |
-| explainable_ai | en | why did the program choose that, told plainly to ordinary folks | 1.0 | 0.0 (0) | 1.0 |
+| medical_imaging | bn | শরীরের ভেতরের ছবি দেখে অসুখ ধরতে পারে এমন যন্ত্র | 0.9 | 0.0 (0) | 0.9 |
+| explainable_ai | en | why did the program choose that, told plainly to ordinary folks | 0.9 | 0.0 (0) | 0.9 |
 | explainable_ai | bn | যন্ত্র কেন এমন রায় দিল সেটা সহজে বুঝিয়ে বলা | 0.9 | 0.0 (0) | 0.9 |
 | bangla_nlp | en | getting software to grasp everyday talk and essays in our mother tongue | 1.0 | 0.0 (0) | 1.0 |
 | bangla_nlp | bn | কম্পিউটারকে মাতৃভাষায় বই পড়তে ও বুঝতে শেখানো | 0.8 | 0.0 (0) | 0.8 |
@@ -342,14 +457,14 @@ and 50 candidates per side is the chunk's design.
 | cybersecurity | en | stopping hackers from breaking into laptops and stealing passwords | 1.0 | 0.0 (0) | 1.0 |
 | cybersecurity | bn | হ্যাকারদের হাত থেকে কম্পিউটার আর পাসওয়ার্ড রক্ষা | 0.9 | 0.0 (0) | 0.9 |
 | genomics_bioinformatics | en | reading DNA letters by software to understand germs and heredity | 1.0 | 0.0 (0) | 1.0 |
-| genomics_bioinformatics | bn | ডিএনএ পড়ে জীবাণু ও বংশগতি বোঝার কম্পিউটার কৌশল | 0.3 | 0.0 (0) | 0.3 |
+| genomics_bioinformatics | bn | ডিএনএ পড়ে জীবাণু ও বংশগতি বোঝার কম্পিউটার কৌশল | 0.4 | 0.0 (0) | 0.4 |
 | development_economics | en | lifting poor families out of want with tiny credit | 1.0 | 0.0 (0) | 1.0 |
 | development_economics | bn | গরিব সংসারের রোজগার বাড়ানো ও ছোট ঋণ | 0.8 | 0.0 (0) | 0.8 |
 | education_technology | en | websites that let pupils do lessons at home on tablets | 1.0 | 0.0 (0) | 1.0 |
-| education_technology | bn | ছাত্রছাত্রীদের ঘরে বসে পড়াশোনার সফটওয়্যার | 0.8 | 0.0 (0) | 0.8 |
+| education_technology | bn | ছাত্রছাত্রীদের ঘরে বসে পড়াশোনার সফটওয়্যার | 0.9 | 0.0 (0) | 0.9 |
 | structural_engineering | en | keeping homes and towers upright when the ground shakes | 1.0 | 0.0 (0) | 1.0 |
 | structural_engineering | bn | মাটি কাঁপলে দালান যেন ভেঙে না পড়ে | 0.1 | 0.0 (0) | 0.1 |
-| urban_transport | en | easing jams downtown so getting to offices takes less time | 0.3 | 0.0 (0) | 0.3 |
+| urban_transport | en | easing jams downtown so getting to offices takes less time | 0.5 | 0.0 (0) | 0.5 |
 | urban_transport | bn | নগরের রাস্তায় গাড়ির জট কমিয়ে অফিসে তাড়াতাড়ি পৌঁছানো | 0.8 | 0.0 (0) | 0.8 |
 | marine_fisheries | en | keeping the sea alive so nets can still bring in a good catch | 1.0 | 0.0 (0) | 1.0 |
 | marine_fisheries | bn | সাগরের প্রাণ বাঁচিয়ে মাঝিমাল্লার জীবিকা টিকিয়ে রাখা | 0.7 | 0.0 (0) | 0.7 |
@@ -364,11 +479,12 @@ and 50 candidates per side is the chunk's design.
 
 | Queries | Hybrid P@10 | Keyword P@10 | Meaning only P@10 |
 | --- | ---: | ---: | ---: |
-| en (20) | 0.920 | 0.000 | 0.920 |
-| bn (20) | 0.655 | 0.000 | 0.655 |
-| all (40) | 0.787 | 0.000 | 0.787 |
+| en (20) | 0.925 | 0.000 | 0.925 |
+| bn (20) | 0.670 | 0.000 | 0.670 |
+| all (40) | 0.797 | 0.000 | 0.797 |
+<!-- eval:search-quality:end -->
 
-**Reading the results.**
+**Reading the results (2026-11-16).**
 - Keyword mode finds nothing for any of these queries: they share no word with the profiles
   by construction. Every hybrid hit is therefore a meaning-only match (AI-5.2), and hybrid
   equals the meaning side alone.
@@ -582,26 +698,31 @@ links are for NFR-6.
 - Metrics are as defined for NFR-6 above. A member's own projects are not counted as relevant
   for them.
 
-**Results (2026-11-17):**
+**Results.** The block below is the latest `make eval` (until one is made, the first run of
+2026-11-17).
+
+<!-- eval:projects-quality:begin (written by make eval; do not edit by hand) -->
+**Results (2026-12-06):**
 
 | Metric | Profile -> project, same cluster | Profile -> project, main or second | Project -> profile, same cluster | Project -> profile, main or second |
 | --- | ---: | ---: | ---: | ---: |
 | Queries (test split) | 1988 | 1988 | 222 | 222 |
 | Mean relevant candidates, \|R\| | 41.7 | 54.5 | 501.6 | 652.6 |
-| Recall@10 (capped) | 0.9552 | 0.9885 | 0.9995 | 0.9995 |
-| Precision@10 | 0.9552 | 0.9885 | 0.9995 | 0.9995 |
-| Standard recall@10 | 0.2341 | 0.2046 | 0.0200 | 0.0153 |
+| Recall@10 (capped) | 0.9546 | 0.9885 | 0.9995 | 0.9995 |
+| Precision@10 | 0.9546 | 0.9885 | 0.9995 | 0.9995 |
+| Standard recall@10 | 0.2340 | 0.2046 | 0.0200 | 0.0153 |
 
 | Score of (project map) | Pairs | Mean | p10 | p25 | p50 | p75 | p90 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | profile->project random same | 4888 | 68.7 | 11 | 43 | 84 | 97 | 99 |
 | profile->project random other | 94512 | 4.4 | 0 | 0 | 1 | 4 | 11 |
-| profile->project top10 same | 18989 | 88.6 | 56 | 92 | 98 | 100 | 100 |
-| profile->project top10 other | 891 | 73.5 | 10 | 62 | 89 | 96 | 99 |
+| profile->project top10 same | 18978 | 88.6 | 56 | 92 | 98 | 100 | 100 |
+| profile->project top10 other | 902 | 73.9 | 10 | 64 | 89 | 96 | 99 |
 | project->profile top10 same | 2219 | 99.8 | 99 | 100 | 100 | 100 | 100 |
 | project->profile top10 other | 1 | 100.0 | 100 | 100 | 100 | 100 | 100 |
+<!-- eval:projects-quality:end -->
 
-**Reading.**
+**Reading (2026-11-17).**
 - Profile -> project matches the people result (0.9585), on far fewer relevant candidates: a
   cluster has about 42 open projects, against 500 profiles.
 - Project -> profile is near perfect: each cluster has about 500 profiles to choose 10 from.
@@ -932,10 +1053,10 @@ constants, kept as separate settings so a later refit can change them alone. The
 is steeper because template venues separate the clusters sharply; fitting it would only
 sharpen the scores on synthetic data.
 
-<!-- eval-venues:begin (written by make eval-venues; do not edit by hand) -->
-### Quality (`make eval-venues`, test split; nothing fitted)
+<!-- eval:venues-quality:begin (written by make eval; do not edit by hand) -->
+### Quality (`make eval` or `make eval-venues`, test split; nothing fitted)
 
-Run 2026-11-24 21:56 UTC. Model `intfloat/multilingual-e5-base@d128750597153bb5987e10b1c3493a34e5a4502a`. Score map: slope 87.6849, intercept -74.5228.
+Run 2026-12-06 11:17 UTC. Model `intfloat/multilingual-e5-base@d128750597153bb5987e10b1c3493a34e5a4502a`. Score map: slope 87.6849, intercept -74.5228.
 
 Data: 107 test projects with an abstract and its embedding (of 222 test sample projects; about half the sample projects have an abstract), read from database researchsphere on localhost:5433. 200 sample venues in the test database (database researchsphere_test on localhost:5433), 161 of them with a deadline still ahead (8 per cluster on average), as `seedsample -test-venues` made them today, so about a quarter have passed. 0 test projects skipped (no open venue of their cluster).
 
@@ -956,7 +1077,7 @@ Scores (AI-6.2) of the listed venues and of 5 random open venues per project:
 | random open venue | 535 | 6.1 | 0 | 0 | 1 | 3 | 10 |
 
 **Optimism.** These numbers are higher than real use will see: the sample projects and venues are written from the same 20 cluster templates (`cmd/seedsample/content`), so a venue's scope shares vocabulary with the projects of its cluster, and each cluster has its own venues. Real projects straddle fields and real calls are broader. The test split keeps the projects unseen by the calibration, not the templates. The interval counts only the sampling error of 107 test projects, not this template bias, so read the accuracy as a check that the ranking and the deadline filter work, not as an estimate for real projects and venues.
-<!-- eval-venues:end -->
+<!-- eval:venues-quality:end -->
 
 ### Speed (`make bench-recs`, NFR-1)
 
@@ -979,3 +1100,141 @@ With so few open venues the planner filters `venues` first (118 rows) and sorts 
 distances instead of using `venue_embeddings_hnsw_idx`, so the list is exact; the HNSW index
 and the iterative scan take over as the venue table grows. In the same run the people list
 took p95 2.83 ms and the project lists 10.72 ms and 2.64 ms.
+
+## Speed at a glance (NFR-1, NFR-3), `make eval`
+
+Every NFR-1 benchmark above in one table: people, project and venue recommendations as
+`make bench-recs` measures them, and researcher search as `make bench-search` does (200 calls
+each, seed 17). The NFR-3 line is `make bench-compile` (5 runs), present only when the compile
+image exists. The query plans stay in the sections above, as dated snapshots from the single
+commands; `make eval` does not rewrite them.
+
+<!-- eval:speed:begin (written by make eval; do not edit by hand) -->
+**Results (2026-12-06)**, every call the usecase's whole uncached work, one after another, after 10 warm-up calls (seed 17):
+
+| Measured | Calls | p50 | p95 | max | NFR-1 (p95 under 2 s) |
+| --- | ---: | ---: | ---: | ---: | --- |
+| People recommendations | 200 | 2.68 ms | 5.03 ms | 5.87 ms | met |
+| Project recommendations (profile -> project) | 200 | 7.36 ms | 8.22 ms | 11.19 ms | met |
+| Recommended researchers (project -> profile) | 200 | 2.11 ms | 2.55 ms | 4.18 ms | met |
+| Venue recommendations | 200 | 6.50 ms | 7.40 ms | 9.74 ms | met |
+| Researcher search, cold query vector | 200 | 62.02 ms | 73.51 ms | 90.35 ms | met |
+| Researcher search, cached query vector | 200 | 19.22 ms | 22.86 ms | 31.02 ms | met |
+
+NFR-3 (`compile/cmd/bench`, 5 runs of the 10-page sample): p50 2.44 s, slowest 2.68 s, target under 20 s: met.
+<!-- eval:speed:end -->
+
+## Human-judged sanity check (slice 28), `make eval-judge`
+
+**Why.** Every number above uses template text and cluster labels as ground truth. This check
+uses neither: a person judges what the system returns for text that was not made from the
+templates.
+
+**Inputs, fixed before the first export and never changed after seeing a result.**
+- `backend/cmd/recseval/judge_queries.json`: 20 plain-language search queries, 10 English and
+  10 Bangla, written by hand. They are not tied to a sample cluster and are not checked for
+  shared words.
+- `backend/cmd/recseval/judge_projects.json`: 10 fictional projects with a title and an
+  abstract of about 100 words, written by hand in ordinary prose (river erosion, dialect
+  speech recognition, hospital wastewater, school retrofitting, postnatal depression, router
+  intrusion detection, mobile money after cyclones, island mini-grids, explainable credit
+  scoring, dengue drug repurposing).
+
+**Export.** `make eval-judge` (development only, writes no database) runs each query through
+the product's researcher search (`profileusecase.SearchPeople`, hybrid mode, page 1, a sample
+profile as the viewer) over the whole development database and keeps the top 10. It embeds
+each project's title and abstract as the embedding worker does (`ProjectAbstractText`,
+`EmbedDocument`) and ranks the development database's real venues with the endpoint's own
+`RankProjectVenues` (deadline ahead, not removed, not rolling), keeping the top 5 with their
+AI-6.2 score. It writes `docs/evaluation/judgements.csv` with blank `relevant`,
+`ai_relevant` and `human_sample` columns. A sheet that already holds judgements (by a person
+or the AI judge) is not replaced unless `force=1`. A sheet exported before the AI judge (nine
+columns) still reads; the next write adds the two columns.
+
+**Privacy.** The sheet is committed, so it may name only fictional people. The export reads
+each listed person's email address and refuses to write anything when one is outside the
+fictional domains: `sample.researchsphere.local`, `compare.researchsphere.local`, and
+`example.com`, `example.org`, `example.net` (reserved for examples by RFC 2606). It says only
+how many such accounts appeared, never who. Projects are the fictional ones above; venues are
+public calls for papers.
+
+**Judging by a person.** Fill `relevant` cells with 1 or 0, either every one or only those of
+the lists marked `human_sample` (below). The question is the sheet's rubric line:
+- search: would a person who typed this query want to contact this researcher?
+- venue: could this project sensibly be submitted to this venue?
+
+A list that came back empty has one row with rank 0 and counts as no hit.
+
+**Sample for a person.** `make eval-judge-ai sample=50` marks about 50 rows for a person to
+judge, as whole lists so that P@10 and P@5 stay defined: the search lists and the venue lists
+are shuffled apart with seed 17, and each kind gives lists until it covers its share of the 50
+rows (200 search rows and 50 venue rows give 4 queries and 2 projects). It marks
+`human_sample=1` on their rows. It needs no model, refuses a sheet already marked unless
+`force=1`, and the same seed always draws the same lists.
+
+**AI judge (optional), `make eval-judge-ai`.** The writing assistant's configured model
+(`ASSISTANT_BASE_URL`, `ASSISTANT_MODEL`, `ASSISTANT_API_KEY`, `ASSISTANT_PROVIDER_NAME`; Groq
+in development) judges one whole list per call: the query, or the project's title and
+abstract from `judge_projects.json`, and every result's label. The system prompt is the
+sheet's own rubric question for that kind, with a strict rule: 1 only when the answer is
+clearly yes, 0 when it is no, unclear or the text says too little. Temperature is 0
+(`ASSISTANT_TEMPERATURE` is ignored), JSON mode is on when `ASSISTANT_JSON_MODE` is (the prompt
+names "json", as Groq and OpenAI require), the answer must be a JSON object naming every rank
+with 0 or 1, and any other answer leaves that list blank for the next run. A reasoning model
+spends part of its answer on reasoning, so a call may use up to 2,000 output tokens and sends
+`reasoning_effort` (`EVAL_JUDGE_REASONING_EFFORT`; empty means `low` for a `gpt-oss` model and
+nothing for others, which refuse the field). Each attempt may take 60 s.
+`make eval-judge-ai dry_one=1` judges only q01 and prints the parsed answer and the tokens
+used, writing and counting nothing: use it first, and after any change of model. It writes only `ai_relevant`;
+the `relevant` cells are written back exactly as read. It records who judged in a
+`# ai-judged:` line (date, provider, model, temperature 0) and refuses to mix two models in one
+column unless `force=1`, which clears the column first. **Budget:** at most
+`EVAL_JUDGE_DAILY_LIMIT` lists (default 30, every list once) a UTC day, counted in a
+`# ai-judge-calls:` line of the sheet; only a call that brought a valid answer counts. When the
+limit is reached the remaining lists wait for the next day's run, and the sheet is saved after
+every judged list. **Rate limit:** calls are paced to `EVAL_JUDGE_TOKENS_PER_MINUTE` (default
+8,000, Groq's free tier): each call's tokens are estimated (its text at 3 bytes a token plus
+the last answer's length) and the run waits until the last minute's tokens, as the provider
+counted them, leave room. A 429 waits as the provider asks (`Retry-After`, else Groq's
+`x-ratelimit-reset-requests` or `x-ratelimit-reset-tokens`, else 15 s; at most 2 minutes) and
+is tried again up to 3 times. A failed call prints the provider's error code and message (never
+the prompt, the answer or the key); after 3 lists in a row fail the run stops. This is
+apart from `ASSISTANT_DAILY_LIMIT`, the users' limit (AI-8.5), and nothing is written to a
+database. What is sent is the committed sheet's text: fictional accounts, fictional projects
+and public venues only. A refused key (401, 403, 404) stops the run. The first full run
+(2026-12-06, `openai/gpt-oss-120b` on Groq's free tier, reasoning effort low) judged all 30
+lists in about 2 minutes, 1 minute 43 of it waiting for the rate limit.
+
+**Scoring.** `make eval-judge-score` reads the sheet and reports three things, each labelled by
+who judged it:
+- **Human-judged:** P@10 of the search lists (English, Bangla, all; a list shorter than 10
+  still divides by 10, as in AI-5.2) and P@5 of the venue lists, over the lists a person judged
+  whole (every row's `relevant` filled), with how many of the 30 lists that is and whether they
+  are the random sample. A list judged only in part is left out and counted.
+- **AI-judged, not human:** the same measures over the lists the AI judge filled whole, with
+  the model that judged them.
+- **Human vs AI agreement:** on the results both judged (empty-list rows left out), the share
+  that agree and Cohen's kappa, (observed - expected) / (1 - expected), where expected is the
+  agreement two judges with these rates of 1 would reach by chance. Kappa is shown as n/a when
+  expected agreement is 1 (one judge said only 0 or only 1).
+
+It writes the block below and adds the numbers to the newest `results-<date>.json`. `make eval`
+shows them in its summary as reference rows, under the same labels. None of them is part of
+the regression check: one judge and 30 lists are too few to fail a build on, and an AI judge is
+not ground truth. Read the AI-judged numbers only together with the kappa on the human sample:
+a low kappa means the AI numbers say little about what a person would judge.
+
+<!-- eval:judged:begin (written by make eval; do not edit by hand) -->
+Sheet exported on 2026-12-06 (`make eval-judge-score`). Each part below says who judged it.
+
+**Human-judged:** no list is judged whole by a person yet.
+
+**AI-judged, not human** (2026-12-06 by Groq, model openai/gpt-oss-120b, temperature 0, one call per list; 30 of 30 lists, `make eval-judge-ai`). Not a human judgement:
+
+| Lists | Judged | Precision |
+| --- | ---: | ---: |
+| Researcher search, en | 10 queries | P@10 = 0.380 |
+| Researcher search, bn | 10 queries | P@10 = 0.600 |
+| Researcher search, all | 20 queries | P@10 = 0.490 |
+| Venue recommendations | 10 projects | P@5 = 0.240 |
+<!-- eval:judged:end -->

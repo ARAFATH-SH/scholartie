@@ -9,7 +9,6 @@ import (
 	"math"
 	"math/rand/v2"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -156,14 +155,14 @@ func runVenueModes(ctx context.Context, o options, getenv func(string) string, o
 		return err
 	}
 	var report strings.Builder
-	if err := evaluateVenues(ctx, tst, d, scores, o.seed, time.Now(), &report); err != nil {
+	if _, err := evaluateVenues(ctx, tst, d, scores, o.seed, time.Now(), &report); err != nil {
 		return err
 	}
 	fmt.Fprint(out, report.String())
 	if o.write == "" {
 		return nil
 	}
-	if err := writeSection(o.write, report.String()); err != nil {
+	if err := writeBlocks(o.write, map[string]string{blockVenues: report.String()}); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "\nWrote the results into %s.\n", o.write)
@@ -415,14 +414,14 @@ func chanceHit(n, r, k int) float64 {
 // evaluateVenues measures NFR-6 venue top-5 accuracy on the held-out TEST split: each test
 // project's top 5 venues with a deadline still ahead, ranked as the endpoint ranks; a hit is
 // a venue whose cluster is the project's. Nothing is fitted here.
-func evaluateVenues(ctx context.Context, tst *pgxpool.Pool, d venueData, scores recommendationusecase.ScoreMap, seed uint64, now time.Time, out io.Writer) error {
+func evaluateVenues(ctx context.Context, tst *pgxpool.Pool, d venueData, scores recommendationusecase.ScoreMap, seed uint64, now time.Time, out io.Writer) (VenueQuality, error) {
 	sql, err := rankVenuesSQL()
 	if err != nil {
-		return err
+		return VenueQuality{}, err
 	}
 	test := d.split("test")
 	if len(test) == 0 {
-		return errors.New("no test project with a title-and-abstract embedding")
+		return VenueQuality{}, errors.New("no test project with a title-and-abstract embedding")
 	}
 	var hits, queries, skipped, fewer int
 	var precision, chance float64
@@ -442,7 +441,7 @@ func evaluateVenues(ctx context.Context, tst *pgxpool.Pool, d venueData, scores 
 		}
 		top, err := rankVenuesFor(ctx, tst, sql, p.vector, d.model, venueK)
 		if err != nil {
-			return fmt.Errorf("rank venues for %s: %w", short(p.id), err)
+			return VenueQuality{}, fmt.Errorf("rank venues for %s: %w", short(p.id), err)
 		}
 		if len(top) < venueK {
 			fewer++
@@ -462,14 +461,14 @@ func evaluateVenues(ctx context.Context, tst *pgxpool.Pool, d venueData, scores 
 		chance += chanceHit(len(ids), d.live[p.cluster], venueK)
 		cs, err := venueCosines(ctx, tst, p.vector)
 		if err != nil {
-			return err
+			return VenueQuality{}, err
 		}
 		for range 5 {
 			randomScores = append(randomScores, scores.Score(cs[ids[r.IntN(len(ids))]]))
 		}
 	}
 	if queries == 0 {
-		return errors.New("no test project has an open venue of its cluster")
+		return VenueQuality{}, errors.New("no test project has an open venue of its cluster")
 	}
 	acc := float64(hits) / float64(queries)
 	lo, hi := wilson(hits, queries)
@@ -477,8 +476,7 @@ func evaluateVenues(ctx context.Context, tst *pgxpool.Pool, d venueData, scores 
 	slices.Sort(topScores)
 	slices.Sort(randomScores)
 
-	fmt.Fprintf(out, "<!-- eval-venues:begin (written by make eval-venues; do not edit by hand) -->\n")
-	fmt.Fprintf(out, "### Quality (`make eval-venues`, test split; nothing fitted)\n\n")
+	fmt.Fprintf(out, "### Quality (`make eval` or `make eval-venues`, test split; nothing fitted)\n\n")
 	fmt.Fprintf(out, "Run %s. Model `%s`. Score map: slope %.4f, intercept %.4f.\n\n", now.UTC().Format("2006-01-02 15:04 UTC"), d.model, scores.Slope, scores.Intercept)
 	fmt.Fprintf(out, "Data: %d test projects with an abstract and its embedding (of %d test sample projects; about half the sample projects have an abstract), read from %s. %d sample venues in the test database (%s), %d of them with a deadline still ahead (%d per cluster on average), as `seedsample -test-venues` made them today, so about a quarter have passed. %d test projects skipped (no open venue of their cluster).\n\n",
 		queries, d.perSplit["test"], d.devTarget, len(d.venues), d.tstTarget, len(ids), len(ids)/max(len(d.live), 1), skipped)
@@ -493,32 +491,14 @@ func evaluateVenues(ctx context.Context, tst *pgxpool.Pool, d venueData, scores 
 	}
 	fmt.Fprintf(out, "\nScores (AI-6.2) of the listed venues and of 5 random open venues per project:\n\n")
 	fmt.Fprintf(out, "| Score of | Pairs | Mean | p10 | p25 | p50 | p75 | p90 |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")
-	fmt.Fprintln(out, scoreRow("listed (top 5)", topScores))
-	fmt.Fprintln(out, scoreRow("random open venue", randomScores))
+	res := VenueQuality{Queries: queries, Hits: hits, Accuracy: acc, WilsonLow: lo, WilsonHigh: hi, Precision: precision / q,
+		Chance: chance / q, Skipped: skipped, Fewer: fewer,
+		Scores: []ScoreStats{scoreStatsOf("listed (top 5)", topScores), scoreStatsOf("random open venue", randomScores)}}
+	for _, st := range res.Scores {
+		fmt.Fprintln(out, st.row())
+	}
 	fmt.Fprintf(out, "\n**Optimism.** These numbers are higher than real use will see: the sample projects and venues are written from the same 20 cluster templates (`cmd/seedsample/content`), so a venue's scope shares vocabulary with the projects of its cluster, and each cluster has its own venues. Real projects straddle fields and real calls are broader. The test split keeps the projects unseen by the calibration, not the templates. The interval counts only the sampling error of %d test projects, not this template bias, so read the accuracy as a check that the ranking and the deadline filter work, not as an estimate for real projects and venues.\n", queries)
-	fmt.Fprintf(out, "<!-- eval-venues:end -->\n")
-	return nil
-}
-
-// writeSection replaces the eval-venues block of path with section, or adds it under the
-// venue heading at the end when the file has none.
-func writeSection(path, section string) error {
-	b, err := os.ReadFile(path) //nolint:gosec // the -write path the developer named
-	if err != nil {
-		return err
-	}
-	text := string(b)
-	const begin, end = "<!-- eval-venues:begin", "<!-- eval-venues:end -->\n"
-	i, j := strings.Index(text, begin), strings.Index(text, end)
-	switch {
-	case i >= 0 && j > i:
-		text = text[:i] + section + text[j+len(end):]
-	case i < 0 && j < 0:
-		text = strings.TrimRight(text, "\n") + "\n\n" + section
-	default:
-		return fmt.Errorf("%s has a broken eval-venues block; fix its markers", path)
-	}
-	return os.WriteFile(path, []byte(text), 0o644) //nolint:gosec // a document in the repository
+	return res, nil
 }
 
 // benchVenues measures NFR-1 for GET /projects/{id}/recommended-venues: the uncached work of
@@ -526,24 +506,24 @@ func writeSection(path, section string) error {
 // random sample projects with a title-and-abstract embedding, against the venues of this
 // (development) database, then EXPLAIN ANALYZE of the ranking query. The member check is not
 // in it: the project module reads one row for it.
-func benchVenues(ctx context.Context, pool *pgxpool.Pool, scores, venues recommendationusecase.ScoreMap, o options, out io.Writer) error {
+func benchVenues(ctx context.Context, pool *pgxpool.Pool, scores, venues recommendationusecase.ScoreMap, o options, out io.Writer) (Timing, error) {
 	rows, err := pool.Query(ctx, `SELECT sp.project_id::text FROM sample_projects sp
 		JOIN project_abstract_embeddings a ON a.project_id = sp.project_id ORDER BY sp.seq`)
 	if err != nil {
-		return fmt.Errorf("read sample projects with a title-and-abstract embedding: %w", err)
+		return Timing{}, fmt.Errorf("read sample projects with a title-and-abstract embedding: %w", err)
 	}
 	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
-		return fmt.Errorf("read sample projects with a title-and-abstract embedding: %w", err)
+		return Timing{}, fmt.Errorf("read sample projects with a title-and-abstract embedding: %w", err)
 	}
 	if len(ids) == 0 {
 		fmt.Fprintln(out, "\n## Venue recommendations (AI-6)\n\nSkipped: no sample project has a title-and-abstract embedding (make embed-backfill with make api running).")
-		return nil
+		return Timing{}, nil
 	}
 	var live, rolling int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE NOT rolling AND submission_deadline > now()), count(*) FILTER (WHERE rolling)
 		FROM venues v JOIN venue_embeddings e ON e.venue_id = v.id WHERE v.removed_at IS NULL`).Scan(&live, &rolling); err != nil {
-		return err
+		return Timing{}, err
 	}
 	logger := slog.New(slog.DiscardHandler)
 	store := recommendationpg.NewStore(pool)
@@ -561,10 +541,10 @@ func benchVenues(ctx context.Context, pool *pgxpool.Pool, scores, venues recomme
 		start := time.Now()
 		res, err := svc.ProjectVenues(ctx, "", p)
 		if err != nil {
-			return fmt.Errorf("venues for %s: %w", short(p), err)
+			return Timing{}, fmt.Errorf("venues for %s: %w", short(p), err)
 		}
 		if res.State != recommendationdomain.StateReady {
-			return fmt.Errorf("venues for %s: state %s", short(p), res.State)
+			return Timing{}, fmt.Errorf("venues for %s: state %s", short(p), res.State)
 		}
 		if i >= benchWarmup {
 			times = append(times, time.Since(start))
@@ -577,7 +557,7 @@ func benchVenues(ctx context.Context, pool *pgxpool.Pool, scores, venues recomme
 
 	q, err := recommendationpg.RankProjectVenuesSQL()
 	if err != nil {
-		return err
+		return Timing{}, err
 	}
 	var lines []string
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -592,10 +572,10 @@ func benchVenues(ctx context.Context, pool *pgxpool.Pool, scores, venues recomme
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("explain the venue ranking query: %w", err)
+		return Timing{}, fmt.Errorf("explain the venue ranking query: %w", err)
 	}
 	fmt.Fprintf(out, "\nEXPLAIN (ANALYZE, BUFFERS) of RankProjectVenues (deadline list) for %s:\n\n%s\n", short(projs[benchWarmup]), joinLines(lines))
-	return nil
+	return timingOf(times), nil
 }
 
 // noVenueCache never keeps anything.

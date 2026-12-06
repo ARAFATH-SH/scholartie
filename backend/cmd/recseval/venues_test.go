@@ -2,8 +2,6 @@ package main
 
 import (
 	"math"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -54,37 +52,6 @@ func TestRankVenuesSQL(t *testing.T) {
 	}
 	if strings.Contains(q, "@") || strings.Contains(q, "project_abstract_embeddings") {
 		t.Errorf("query still reads the project or has a named parameter:\n%s", q)
-	}
-}
-
-// writeSection replaces the marked block, adds one when there is none, and refuses a broken
-// one.
-func TestWriteSection(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "evaluation.md")
-	section := "<!-- eval-venues:begin x -->\nnew\n<!-- eval-venues:end -->\n"
-	write := func(s string) {
-		if err := os.WriteFile(path, []byte(s), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	read := func() string {
-		b, err := os.ReadFile(path) //nolint:gosec // a file in the test's own temporary folder
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(b)
-	}
-	write("# Doc\n\nText.\n")
-	if err := writeSection(path, section); err != nil || read() != "# Doc\n\nText.\n\n"+section {
-		t.Errorf("add: %q, %v", read(), err)
-	}
-	write("# Doc\n<!-- eval-venues:begin old -->\nold\n<!-- eval-venues:end -->\nAfter.\n")
-	if err := writeSection(path, section); err != nil || read() != "# Doc\n"+section+"After.\n" {
-		t.Errorf("replace: %q, %v", read(), err)
-	}
-	write("<!-- eval-venues:end -->\n<!-- eval-venues:begin -->\n")
-	if err := writeSection(path, section); err == nil {
-		t.Error("a broken block was accepted")
 	}
 }
 

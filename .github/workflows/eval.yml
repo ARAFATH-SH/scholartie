@@ -1,0 +1,110 @@
+# AI evaluation (slice 28, NFR-6, NFR-1): make eval on freshly built sample data, by hand only.
+# It embeds 10,000 sample profiles and 1,000 projects with the real model on the runner's CPU,
+# so it takes one to two hours and never runs on a pull request or a push. It is its own
+# workflow, so it adds no status check to branch protection. The results JSON (and the log)
+# are kept as an artifact; the regression check compares them with the committed
+# docs/evaluation/baseline.json. The compile image is not built here, so NFR-3 shows as skipped.
+name: AI evaluation
+
+on:
+  workflow_dispatch:
+    inputs:
+      tolerance:
+        description: "How far (absolute) a quality metric may fall below the baseline"
+        required: false
+        default: "0.02"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-evaluation
+  cancel-in-progress: false
+
+jobs:
+  eval:
+    name: AI evaluation (sample data)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - name: Create .env from .env.example
+        run: cp .env.example .env
+
+      # The AI service is started too; its first start downloads the model (about 1.1 GB).
+      - name: Start PostgreSQL, Redis, Mailpit, MinIO and the AI service
+        run: make up CLAMAV=0
+
+      - name: Wait for the AI model
+        run: make ai-up
+
+      - name: Install golang-migrate
+        env:
+          MIGRATE_VERSION: v4.18.3
+          MIGRATE_SHA256: 60c59c0cac50e99172d95135b2f421863c4b2f4a67709e66daae024d652fa1b5
+        run: |
+          curl -fsSL -o /tmp/migrate.tar.gz \
+            "https://github.com/golang-migrate/migrate/releases/download/${MIGRATE_VERSION}/migrate.linux-amd64.tar.gz"
+          echo "${MIGRATE_SHA256}  /tmp/migrate.tar.gz" | sha256sum --check
+          sudo tar -xzf /tmp/migrate.tar.gz -C /usr/local/bin migrate
+
+      - name: Apply migrations
+        run: make migrate && make test-prepare
+
+      # The API's embedding worker embeds the sample data; it runs until the job ends.
+      - name: Start the API
+        run: |
+          nohup make api > "$RUNNER_TEMP/api.log" 2>&1 &
+          set -a; source .env; set +a
+          curl -fsS --retry 60 --retry-delay 2 --retry-all-errors "http://127.0.0.1:${API_PORT}/api/v1/health" > /dev/null
+
+      - name: Build the sample data (10,000 profiles, 1,000 projects) and embed it
+        run: make sample-data n=10000 projects=1 wait=1
+
+      # Title-and-abstract vectors (AI-6.1) come from the backfill; wait until the preflight
+      # check finds every one, at most 60 minutes.
+      - name: Embed the project abstracts
+        run: |
+          make embed-backfill
+          cd backend && go build -o "$RUNNER_TEMP/recseval" ./cmd/recseval
+          set -a; source ../.env; set +a
+          for i in $(seq 1 120); do
+            if "$RUNNER_TEMP/recseval" preflight; then exit 0; fi
+            sleep 30
+          done
+          echo "the sample data was not ready after 60 minutes"; exit 1
+
+      - name: Run make eval
+        env:
+          TOLERANCE: ${{ inputs.tolerance }}
+        run: make eval tolerance="$TOLERANCE" 2>&1 | tee "$RUNNER_TEMP/eval.log"; exit "${PIPESTATUS[0]}"
+
+      # Only the results file this run wrote or changed, not the committed ones.
+      - name: Collect the results
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          git ls-files --modified --others docs/evaluation/ | grep '/results-.*\.json$' | xargs -r cp -t "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP"/eval.log "$RUNNER_TEMP"/api.log "$RUNNER_TEMP/out/" 2>/dev/null || true
+
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: ai-evaluation-${{ github.run_id }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: warn
+
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop services
+        if: always()
+        run: make down
