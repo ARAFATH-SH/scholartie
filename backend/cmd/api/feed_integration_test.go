@@ -411,8 +411,9 @@ func TestPostReportsAndRemoval(t *testing.T) {
 		t.Errorf("second report: %d %v", code, p)
 	}
 	// A comment is a separate item.
-	if code, p := e.call(t, bob, http.MethodPost, "/api/v1/posts/"+id+"/comments/"+c["id"].(string)+"/reports", `{"reason":"harassment"}`); code != http.StatusCreated {
-		t.Errorf("comment report: %d %v", code, p)
+	code, cr := e.call(t, bob, http.MethodPost, "/api/v1/posts/"+id+"/comments/"+c["id"].(string)+"/reports", `{"reason":"harassment"}`)
+	if code != http.StatusCreated {
+		t.Errorf("comment report: %d %v", code, cr)
 	}
 	if code, _ := e.call(t, bob, http.MethodGet, "/api/v1/admin/post-reports", ""); code != http.StatusForbidden {
 		t.Errorf("a researcher lists reports: %d", code)
@@ -424,6 +425,22 @@ func TestPostReportsAndRemoval(t *testing.T) {
 	code, detail := e.adminDo(t, http.MethodGet, "/api/v1/admin/post-reports/"+r["id"].(string), "")
 	if code != http.StatusOK || detail["post"].(map[string]any)["body"] != spam {
 		t.Errorf("report detail: %d %v", code, detail)
+	}
+	// SRS 2.3: a researcher, the reporter included, reads no report and resolves none.
+	if code, p := e.call(t, bob, http.MethodGet, "/api/v1/admin/post-reports/"+r["id"].(string), ""); code != http.StatusForbidden || p["code"] != "forbidden" || strings.Contains(fmt.Sprint(p), spam) {
+		t.Errorf("a researcher reads a report: %d %v", code, p)
+	}
+	resolveComment := "/api/v1/admin/post-reports/" + cr["id"].(string) + "/resolve"
+	for _, who := range []string{bob, ada} {
+		if code, p := e.call(t, who, http.MethodPost, resolveComment, `{"outcome":"dismissed"}`); code != http.StatusForbidden || p["code"] != "forbidden" {
+			t.Errorf("a researcher resolves a report: %d %v", code, p)
+		}
+	}
+	if _, d := e.adminDo(t, http.MethodGet, "/api/v1/admin/post-reports/"+cr["id"].(string), ""); d["report"].(map[string]any)["status"] != "open" {
+		t.Errorf("report after a researcher's resolve = %v", d["report"])
+	}
+	if code, p := e.adminDo(t, http.MethodPost, resolveComment, `{"outcome":"dismissed"}`); code != http.StatusOK || p["status"] != "resolved" || p["outcome"] != "dismissed" {
+		t.Errorf("admin resolves: %d %v", code, p)
 	}
 
 	// Removal needs a reason; a report about another item is refused and undoes nothing.
@@ -480,6 +497,15 @@ func TestPostReportsAndRemoval(t *testing.T) {
 	// A comment: removed for everyone, counted by no one.
 	id2 := e.post(t, ada, "A clean post")["id"].(string)
 	_, bc := e.call(t, bob, http.MethodPost, "/api/v1/posts/"+id2+"/comments", `{"body":"A rude comment"}`)
+	// SRS 2.3: a researcher removes no comment, not even on their own post.
+	for _, who := range []string{ada, bob} {
+		if code, p := e.call(t, who, http.MethodPost, "/api/v1/admin/comments/"+bc["id"].(string)+"/removal", `{"reason":"Insults are not allowed"}`); code != http.StatusForbidden || p["code"] != "forbidden" {
+			t.Errorf("a researcher removes a comment: %d %v", code, p)
+		}
+	}
+	if _, p := e.call(t, ada, http.MethodGet, "/api/v1/posts/"+id2, ""); p["commentCount"] != float64(1) {
+		t.Errorf("count after a researcher's removal = %v", p["commentCount"])
+	}
 	code, act = e.adminDo(t, http.MethodPost, "/api/v1/admin/comments/"+bc["id"].(string)+"/removal", `{"reason":"Insults are not allowed"}`)
 	if code != http.StatusOK || act["action"] != "comment_removed" || act["userId"] != bob {
 		t.Fatalf("remove comment: %d %v", code, act)

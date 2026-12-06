@@ -107,6 +107,8 @@ Run these from the repository root. `make help` prints the current list.
 | `make test-go` | Run the backend Go tests (`go test -race`); needs no database |
 | `make test-integration` | Run the Go repository tests and the end-to-end tests in `cmd/api` (build tag `integration`) against the test database (`TEST_DATABASE_URL`), Redis DB 15 (`TEST_REDIS_URL`) and MinIO, one package at a time (`-p 1`). Runs `test-prepare` first; needs `make up` |
 | `make test-one pkg=./internal/x/ run=TestName [count=1]` | Run one integration test, or the tests `run` matches (a `go test -run` pattern), with the same settings as `test-integration`: `-race`, `-p 1`, the build tag and the test environment. `pkg` is relative to `backend/`; `count` repeats it to find a flaky test. Runs `test-prepare` first; needs `make up` |
+| `make cover [COVER_MIN=70]` | Measure NFR-11.2: statement coverage of the business logic (the `usecase` and `domain` packages of `backend/internal`, counted across every test binary with `-coverpkg`) with the unit tests (`-race`), print each package and the total, and fail when the total is under `COVER_MIN` percent. Writes `backend/coverage-unit.out` and `.md` (ignored by git); `backend/cmd/coverreport` makes the report. Needs no database |
+| `make cover-integration [COVER_MIN=70]` | The integration tests of `make test-integration`, with the same coverage, merged with `make cover`'s profile when it exists (block by block: run by either counts) and checked against `COVER_MIN`. Writes `backend/coverage-integration.out` and `coverage-combined.md`. Runs `test-prepare` first; needs `make up` |
 | `make test-web` | Run the frontend tests (Jest) |
 | `make test-ai` | Run the AI service tests (pytest) with a stub model: no torch, no model download (needs uv) |
 | `make test-sync` | Run the sync server tests (`node:test`): real Hocuspocus servers and providers against Redis `TEST_REDIS_URL` (never DB 0 or `REDIS_URL`'s; emptied) and an in-memory fake of the API's internal operations; one suite restarts the server as a child process. Needs `make up` and `cd sync && npm ci` |
@@ -129,12 +131,17 @@ CI (`.github/workflows/ci.yml`) runs on every pull request to `main` and every p
 skipped. Next, in parallel, the fast checks lint and test each of `backend/`, `frontend/`,
 `ai/`, `sync/` and `compile/` once that folder has its manifest (`go.mod`, `package.json`,
 `pyproject.toml`, `package.json`, `go.mod`); the sync job runs its tests against a Redis service container. The
-backend job also fails when the code generated from `docs/openapi.yaml` is not up to date; the
+backend job also fails when the code generated from `docs/openapi.yaml` is not up to date, and runs
+its tests through `make cover`, which fails when business-logic coverage is under 70% (NFR-11.2); the
+table goes to the job summary and the profile to the `coverage-go-unit` artifact. The
 frontend job runs `npm ci`, checks that the generated API types are up to date, then runs lint,
-type check, tests and a production build. Only when they pass does the stack job start
+type check, tests with coverage (reported in the job summary and the `coverage-frontend` artifact,
+not enforced) and a production build. Only when they pass does the stack job start
 PostgreSQL, Redis, Mailpit and MinIO (`make up CLAMAV=0 AI=0`), run `make check`, apply all
 migrations, undo them, check that nothing is left, apply them again, prepare the test database
-(`make test-prepare`) and run `make test-db` and the Go repository tests (`make test-integration`).
+(`make test-prepare`) and run `make test-db` and the Go repository tests through `make cover-integration`, which
+adds the backend job's unit profile and fails when the combined coverage is under 70% (artifact
+`coverage-go-combined`).
 A separate workflow, `.github/workflows/eval.yml` (`AI evaluation`), runs `make eval` on freshly
 built sample data only when started by hand (about two hours of CPU) and keeps the results JSON as
 an artifact; it adds no status check. The `clamav` job scans the EICAR string with a real clamd only on push to `main`, nightly and

@@ -58,7 +58,7 @@ describe("AdminUsers", () => {
       ["Bob Babbage", "bob@example.org", "Researcher", "No", "Suspended", "15 Sept 2026"],
     ]);
     expect(screen.getByText("2 accounts")).toBeTruthy();
-    // Read only until slice 27: no suspend action.
+    // The list has no actions: suspending and the rest are on the user's moderation page.
     expect(screen.queryByRole("button", { name: /suspend/i })).toBeNull();
   });
 

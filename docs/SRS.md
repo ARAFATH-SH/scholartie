@@ -569,7 +569,6 @@ The database holds the 18 core kinds of record below, plus 21 added for profile 
 - Dataset hosting and file sharing outside project figures, message attachments and post attachments.
 - Sharing or reposting another user's post.
 - Email notifications other than verification, password reset, the unread-message digest (FR-16.11) and moderation actions (FR-15.8).
-- Login through Google or ORCID.
 - Comments, version history and templates in the editor.
 - Hosting full-text papers, peer review, submission to venues and plagiarism detection.
 - Recommendations that learn from user feedback.

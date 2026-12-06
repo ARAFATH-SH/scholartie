@@ -163,6 +163,40 @@ func TestConnectedChat(t *testing.T) {
 	}
 }
 
+// FR-16.1: a message may start or end with the letter v (the database once refused it,
+// migration 000049), and spaces and tabs around a text are trimmed, on send and on edit.
+func TestMessageTextAtItsEdges(t *testing.T) {
+	e := newMediaEnv(t)
+	ada, bob := e.newProfileUser(t), e.newProfileUser(t)
+	e.link(t, ada, bob)
+
+	id, _ := e.startChat(t, ada, bob, "hello")
+	for _, tc := range []struct{ send, want string }{
+		{"v2 is ready", "v2 is ready"},
+		{"see you in Nov", "see you in Nov"},
+		{"v", "v"},
+		{"  spaced  ", "spaced"},
+		{"\ttabbed\t", "tabbed"},
+		{" \t mixed \t ", "mixed"},
+	} {
+		code, sent := e.inConversation(t, ada, id, tc.send, newClientID())
+		if code != http.StatusCreated {
+			t.Errorf("send %q: %d %v", tc.send, code, sent)
+			continue
+		}
+		m := sent["message"].(map[string]any)
+		if m["body"] != tc.want {
+			t.Errorf("send %q: stored %q, want %q", tc.send, m["body"], tc.want)
+		}
+
+		code, edited := e.edit(t, ada, id, m["id"].(string), "rev "+tc.send+" v")
+		want := strings.TrimSpace("rev " + tc.send + " v")
+		if code != http.StatusOK || edited["body"] != want {
+			t.Errorf("edit to %q: %d %v; want body %q", "rev "+tc.send+" v", code, edited, want)
+		}
+	}
+}
+
 func (e mediaEnv) startChatAgain(t *testing.T, from, to, want string) {
 	t.Helper()
 	if got, _ := e.startChat(t, from, to, "again"); got != want {

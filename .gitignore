@@ -7,6 +7,7 @@
 backend/bin/
 *.test
 *.out
+backend/coverage-*.md
 
 # Node
 node_modules/

@@ -1610,6 +1610,35 @@ SELECT pg_temp.expect_error('Message: 5,001 characters',
 SELECT pg_temp.expect_error('Message: not trimmed',
     $s$INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES ('00000000-0000-0000-0000-0000000000f1',
        '00000000-0000-0000-0000-000000000001', E'hi\n', gen_random_uuid())$s$, '23514');
+-- 000049: the trim set is space, tab, newline, carriage return, form feed and vertical tab,
+-- never the letter v (000015 wrote \v, which PostgreSQL reads as "v").
+SELECT pg_temp.expect_ok('Message: starts with v',
+    $s$INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES ('00000000-0000-0000-0000-0000000000f1',
+       '00000000-0000-0000-0000-000000000001', 'v2 is ready', gen_random_uuid())$s$);
+SELECT pg_temp.expect_ok('Message: ends with v',
+    $s$INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES ('00000000-0000-0000-0000-0000000000f1',
+       '00000000-0000-0000-0000-000000000001', 'see you in Nov', gen_random_uuid())$s$);
+SELECT pg_temp.expect_ok('Message: just a v',
+    $s$INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES ('00000000-0000-0000-0000-0000000000f1',
+       '00000000-0000-0000-0000-000000000001', 'v', gen_random_uuid())$s$);
+SELECT pg_temp.expect_error('Message: leading space',
+    $s$INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES ('00000000-0000-0000-0000-0000000000f1',
+       '00000000-0000-0000-0000-000000000001', ' hi', gen_random_uuid())$s$, '23514');
+SELECT pg_temp.expect_error('Message: trailing space',
+    $s$INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES ('00000000-0000-0000-0000-0000000000f1',
+       '00000000-0000-0000-0000-000000000001', 'hi ', gen_random_uuid())$s$, '23514');
+SELECT pg_temp.expect_error('Message: leading tab',
+    $s$INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES ('00000000-0000-0000-0000-0000000000f1',
+       '00000000-0000-0000-0000-000000000001', E'\thi', gen_random_uuid())$s$, '23514');
+SELECT pg_temp.expect_error('Message: trailing tab',
+    $s$INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES ('00000000-0000-0000-0000-0000000000f1',
+       '00000000-0000-0000-0000-000000000001', E'hi\t', gen_random_uuid())$s$, '23514');
+SELECT pg_temp.expect_error('Message: leading vertical tab',
+    $s$INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES ('00000000-0000-0000-0000-0000000000f1',
+       '00000000-0000-0000-0000-000000000001', E'\x0Bhi', gen_random_uuid())$s$, '23514');
+SELECT pg_temp.expect_error('Message: trailing vertical tab',
+    $s$INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES ('00000000-0000-0000-0000-0000000000f1',
+       '00000000-0000-0000-0000-000000000001', E'hi\x0B', gen_random_uuid())$s$, '23514');
 SELECT pg_temp.expect_ok('Message: 5,000 characters, multi-line',
     $s$INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES ('00000000-0000-0000-0000-0000000000f1',
        '00000000-0000-0000-0000-000000000001', repeat(E'a\nb', 1666) || 'cc', gen_random_uuid())$s$);

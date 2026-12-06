@@ -11,8 +11,7 @@ import (
 // Type says what happened. The values are those of the notification_type enum.
 type Type string
 
-// Types (FR-9.1, FR-9.2). Later slices add the comment (FR-9.3) and like (FR-9.7) types:
-// each is a constant here and an entry in Registry.
+// Types (FR-9.1 to FR-9.3, FR-9.7, FR-15.2). Each is a constant here and an entry in Registry.
 const (
 	// TypeConnectionRequestReceived: the actor sent the recipient a connection request.
 	// The subject is the request.

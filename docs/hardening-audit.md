@@ -4,6 +4,10 @@ Audit of 6 December 2026, branch `slice-29-hardening` at commit `c9b1da0` (clean
 Nothing was changed in this chunk except this file. Every number below was measured on that
 date on the development laptop; the commands to reproduce each are given with it.
 
+**Status updates.** Fixes made later are marked inline where the audit names the problem:
+**29.2:** for chunk 29.2 (tests and coverage, 6 December 2026). The audit's own text and numbers
+are left as they were measured.
+
 Sources read: `docs/SRS.md`, `docs/decisions.md`, `docs/evaluation.md`, `docs/openapi.yaml`, the
 code, the tests and the CI workflows. Checks run: Go unit and integration tests with coverage,
 frontend (Jest), sync (`node:test`) and compile worker coverage, `make lint`, `make test-db`,
@@ -22,10 +26,13 @@ database and the GitHub API.
   PostgreSQL reads `\v` in `E' \t\n\r\f\v'` as the letter `v`. Recorded as "found, not fixed" in
   decisions.md on 2026-11-08 and still present (checked on the test database:
   `btrim('Nov', E' \t\n\r\f\v')` gives `No`). It breaks FR-16.1 for ordinary text.
+  **29.2: fixed** by migration 000049 (decisions.md 2026-12-06).
 - **Coverage (NFR-11.2, 70% of lines):** met. Business logic (the 30 `usecase` and `domain`
   packages): **88.6%** of statements with unit and integration tests, **76.5%** with unit tests
   alone. Weakest: the feed and its attachments (`social/usecase`, 31.5% by unit tests) and the
   venue import (`event/usecase/sync.go`, 17.4% by unit tests). CI does not measure it.
+  **29.2:** 88.3% by unit tests and 90.3% with integration tests; CI measures both and fails under
+  70% (`make cover`, `make cover-integration`; section 2).
 - **Security:** access control is consistently enforced and well tested. Gaps: no rate limit
   per address on register, login and reset (NFR-8.3, and reset and resend mail can be sent to
   any address without limit), no security headers on the web pages, no default size cap on JSON
@@ -75,7 +82,7 @@ its ID was found by name.
 | --- | --- | --- | --- |
 | NFR-8.3 | Should | not started | 10 requests a minute per address on register, login and reset |
 | NFR-12 | Should | partial | Measured with a fake API (`make sync-load`); the real API and PostgreSQL under 40 editors are not |
-| FR-17.5 | Should | not started | Google sign-in. **SRS conflict:** SRS 8.1 still lists "Login through Google or ORCID" as out of scope for 1.0, while FR-17.5 and FR-17.6 are Should. Needs a decision before any work |
+| FR-17.5 | Should | not started | Google sign-in. **SRS conflict:** SRS 8.1 still lists "Login through Google or ORCID" as out of scope for 1.0, while FR-17.5 and FR-17.6 are Should. Needs a decision before any work. **29.2: conflict settled**: 8.1 no longer lists it (decisions.md 2026-12-06); still not started |
 | FR-17.6 | Should | not started | ORCID sign-in (same conflict) |
 | FR-17.7 | Should | not started | ORCID profile import (needs FR-17.6) |
 | FR-15.4 | Could | partial | `GET /admin/ai/embeddings` shows queued and failed embedding jobs; there are no compile job counts and no "last 24 hours" window |
@@ -106,7 +113,7 @@ its ID was found by name.
 | FR-17.2 | Should | done | `Makefile`, `cmd/api/main.go` | `internal/auth/adapter/http/handler_test.go`, `internal/auth/usecase/emailtrust_test.go` | — |
 | FR-17.3 | Must | done | `cmd/api/handlers.go`, `internal/platform/accesstoken/accesstoken.go` | `cmd/api/unverified_test.go`, `internal/platform/accesstoken/accesstoken_test.go` | — |
 | FR-17.4 | Should | done | `cmd/api/main.go`, `internal/auth/domain/ports.go` | `cmd/api/purge_integration_test.go`, `internal/auth/usecase/emailtrust_test.go` | — |
-| FR-17.5 | Should | not started | — | — | Planned, not scheduled (SRS 3.1). SRS 8.1 still lists "Login through Google or ORCID" as out of scope: the SRS contradicts itself |
+| FR-17.5 | Should | not started | — | — | Planned, not scheduled (SRS 3.1). SRS 8.1 still lists "Login through Google or ORCID" as out of scope: the SRS contradicts itself. **29.2:** 8.1 no longer lists it |
 | FR-17.6 | Should | not started | — | — | As FR-17.5 |
 | FR-17.7 | Should | not started | — | — | As FR-17.5 |
 | FR-17.8 | Must | not started (no outside sign-in yet) | — | — | Applies once FR-17.5 or FR-17.6 exists; nothing to join today |
@@ -165,7 +172,7 @@ its ID was found by name.
 | FR-11.6 | Must | done | `internal/project/adapter/http/handler.go`, `internal/project/usecase/service.go` | `cmd/api/project_membership_integration_test.go`, `web: features/project/membership/my-membership.test.tsx` | — |
 | FR-12.1 | Must | done | `internal/project/adapter/http/files.go`, `internal/project/usecase/files.go` | `cmd/api/project_files_integration_test.go` | — |
 | FR-12.2 | Must | done | `internal/project/domain/files.go`, `cmd/api/main.go` | `cmd/api/project_files_integration_test.go`, `internal/project/usecase/files_test.go` | — |
-| FR-12.3 | Must | done | `web: app/(workspace)/projects/[projectId]/workspace/page.tsx`, `web: features/project/workspace/editor/latex-editor.tsx` | `lazy-editor.test.tsx` | Only `lazy-editor.test.tsx` covers the editor; no test of highlighting, undo/redo or find in `latex-editor.tsx` |
+| FR-12.3 | Must | done | `web: app/(workspace)/projects/[projectId]/workspace/page.tsx`, `web: features/project/workspace/editor/latex-editor.tsx` | `lazy-editor.test.tsx`, `latex-editor.test.tsx` (29.2) | Only `lazy-editor.test.tsx` covers the editor; no test of highlighting, undo/redo or find in `latex-editor.tsx`. **29.2:** `latex-editor.test.tsx` tests line numbers, highlighting, undo and redo, find and replace, Ctrl+S, go to line, fixes, read-only and wrap |
 | FR-12.4 | Must | done | `internal/project/domain/collab.go`, `internal/project/usecase/collab.go` | `web: features/project/workspace/collab/session.test.ts`, `web: features/project/workspace/workspace-page.test.tsx` | — |
 | FR-12.5 | Must | done | `frontend/scripts/e2e-collab.mjs`, `sync/src/server.ts` | `web: features/project/workspace/workspace-page.test.tsx`, `sync/test/access.test.ts` | — |
 | FR-12.6 | Must | done | `cmd/api/handlers.go`, `internal/project/adapter/http/files.go` | `cmd/api/project_files_integration_test.go` | — |
@@ -195,7 +202,7 @@ its ID was found by name.
 | FR-15.9 | Should | done | `internal/moderation/usecase/service.go`, `cmd/api/handlers.go` | `cmd/api/moderation_integration_test.go` | — |
 | FR-15.10 | Should | done | `internal/moderation/usecase/service.go`, `internal/auth/adapter/postgres/queries.sql` | `cmd/api/moderation_integration_test.go`, `cmd/api/feed_integration_test.go` | — |
 | FR-15.11 | Should | done | `internal/project/adapter/http/handler.go`, `internal/project/adapter/postgres/queries.sql` | `cmd/api/projects_integration_test.go`, `internal/project/adapter/postgres/store_test.go` | — |
-| FR-16.1 | Must | done | `internal/messaging/usecase/service.go`, `internal/messaging/adapter/http/handler.go` | `cmd/api/messaging_integration_test.go`, `cmd/api/realtime_integration_test.go` | — |
+| FR-16.1 | Must | done | `internal/messaging/usecase/service.go`, `internal/messaging/adapter/http/handler.go` | `cmd/api/messaging_integration_test.go`, `cmd/api/realtime_integration_test.go`, `TestMessageTextAtItsEdges` (29.2) | **29.2:** the `\v` trim bug (Summary) fixed by migration 000049 |
 | FR-16.2 | Must | done | `internal/messaging/adapter/http/handler.go`, `internal/messaging/usecase/service.go` | `cmd/api/messaging_integration_test.go`, `internal/messaging/usecase/service_test.go` | — |
 | FR-16.3 | Must | done | `internal/messaging/adapter/http/handler.go`, `internal/messaging/usecase/service.go` | `cmd/api/groups_integration_test.go`, `cmd/api/messaging_integration_test.go` | — |
 | FR-16.4 | Should | done | `internal/messaging/usecase/service.go`, `internal/realtime/usecase/hub.go` | `cmd/api/realtime_integration_test.go`, `internal/messaging/usecase/service_test.go` | — |
@@ -251,7 +258,7 @@ its ID was found by name.
 | NFR-10.1 | Must | done | `sync/src/server.ts`, `internal/project/usecase/collab.go` | `cmd/api/collab_integration_test.go`, `sync/test/persistence.test.ts` | — |
 | NFR-10.2 | Must | done | `internal/assistant/domain/assistant.go`, `internal/assistant/usecase/service.go` | `cmd/api/assistant_integration_test.go`, `cmd/api/compile_integration_test.go` | — |
 | NFR-11.1 | Must | done | `backend/db/migrations`, CI stack job | CI: up, down, empty check, up | — |
-| NFR-11.2 | Should | done | — | This audit | 88.6% with integration tests, 76.5% unit tests alone; not measured or enforced in CI |
+| NFR-11.2 | Should | done | `backend/cmd/coverreport`, `make cover`, `make cover-integration` (29.2) | This audit; CI (29.2) | 88.6% with integration tests, 76.5% unit tests alone; not measured or enforced in CI. **29.2:** 90.3% and 88.3%; the backend and stack jobs fail under 70% |
 | NFR-12 | Should | partial | `sync/src/server.ts`, `sync/scripts/load.ts` | `make sync-load` | `make sync-load` (10 files x 4 editors) uses a fake API; the real API and PostgreSQL under that load are not measured |
 | NFR-13 | Must | partial | `internal/messaging/adapter/postgres/queries.sql`, `internal/messaging/usecase/attachments.go` | `internal/messaging/usecase/attachments_test.go`, `cmd/api/attachments_integration_test.go` | Membership checks, presigned URLs and audited admin reads done; encryption at rest depends on hosting (not configured or verified); message-version purge of SRS 7 (slice 29A) not built |
 | NFR-14 | Must | not started | — | — | No backup or restore-test job, script or doc |
@@ -269,12 +276,12 @@ its ID was found by name.
 | `backend/db/migrations/000020_message_edits.up.sql:6`, `:33` | Message-version purge "comes in slice 29A" | Not built (SRS 7 retention, NFR-13) |
 | `docs/decisions.md` 2026-11-02 | Read notifications older than 90 days deleted "in the production-readiness slice (29A); it is not built yet" | Not built |
 | `docs/decisions.md` 2026-11-09 | "Debouncing `unread.changed` goes into slice 29A" (a group message runs up to 49 count queries) | Not built |
-| `docs/decisions.md` 2026-11-08, 2026-11-09 | "`\v` trim bug ... still stands" | Still present: see the Summary |
-| `frontend/src/components/coming-soon.tsx` (and its test) | "Stands in for a page whose slice is not built yet" | Dead code: nothing imports it |
-| `frontend/src/components/app-shell/tabs.tsx:10` | "Pages that later slices build may 404 until then" | Stale |
-| `backend/internal/notification/domain/notification.go:14` | "Later slices add the comment (FR-9.3) and like (FR-9.7) types" | Stale: both exist |
-| `backend/internal/media/domain/images.go:40` | "Only the profile images are served for now" | Stale: attachments and figures are served |
-| `frontend/src/features/auth/admin-users.test.tsx:61` | "Read only until slice 27: no suspend action" | Stale wording |
+| `docs/decisions.md` 2026-11-08, 2026-11-09 | "`\v` trim bug ... still stands" | **29.2: fixed**; both entries now say so |
+| `frontend/src/components/coming-soon.tsx` (and its test) | "Stands in for a page whose slice is not built yet" | **29.2: deleted** |
+| `frontend/src/components/app-shell/tabs.tsx:10` | "Pages that later slices build may 404 until then" | **29.2: removed** |
+| `backend/internal/notification/domain/notification.go:14` | "Later slices add the comment (FR-9.3) and like (FR-9.7) types" | **29.2: corrected** |
+| `backend/internal/media/domain/images.go:40` | "Only the profile images are served for now" | **29.2: corrected** (names the other modules' stored files) |
+| `frontend/src/features/auth/admin-users.test.tsx:61` | "Read only until slice 27: no suspend action" | **29.2: reworded** |
 | `backend/internal/compile/domain/compile.go:54` | "the only engine for now" | Accurate (Bangla compiles, section 5) |
 
 ## 2. Coverage (NFR-11.2)
@@ -300,40 +307,48 @@ go test -count=1 -p 1 -tags=integration -coverpkg="$PKGS" -coverprofile=integ.ou
 
 Both runs passed (all packages `ok`; integration 74 packages).
 
-| Package (`internal/…`) | Statements | Unit tests | Unit + integration |
-| --- | ---: | ---: | ---: |
-| assistant/domain | 14 | 85.7% | 85.7% |
-| assistant/usecase | 285 | 96.1% | 96.1% |
-| auth/domain | 11 | 90.9% | 90.9% |
-| auth/usecase | 481 | 91.1% | 92.3% |
-| compile/domain | 8 | 12.5% | 12.5% |
-| compile/usecase | 452 | 82.7% | 83.8% |
-| embedding/usecase | 233 | 88.4% | 89.3% |
-| event/domain | 17 | 64.7% | 70.6% |
-| event/usecase | 1,195 | 54.4% | 90.5% |
-| health/domain | 12 | 100% | 100% |
-| health/usecase | 12 | 100% | 100% |
-| media/domain | 2 | 0% | 0% |
-| media/usecase | 615 | 87.2% | 87.8% |
-| messaging/domain | 11 | 54.5% | 54.5% |
-| messaging/usecase | 1,384 | 88.1% | 88.9% |
-| moderation/domain | 2 | 50.0% | 50.0% |
-| moderation/usecase | 193 | 78.2% | 91.7% |
-| notification/domain | 12 | 83.3% | 100% |
-| notification/usecase | 183 | 91.8% | 92.3% |
-| profile/domain | 43 | 88.4% | 88.4% |
-| profile/usecase | 1,022 | 94.4% | 94.9% |
-| project/domain | 53 | 11.3% | 75.5% |
-| project/usecase | 1,323 | 85.2% | 87.7% |
-| realtime/domain | 7 | 0% | 71.4% |
-| realtime/usecase | 317 | 89.0% | 90.5% |
-| recommendation/domain | 1 | 100% | 100% |
-| recommendation/usecase | 371 | 86.8% | 87.6% |
-| social/domain | 12 | 50.0% | 50.0% |
-| social/usecase | 1,138 | 31.5% | 80.9% |
-| **All 30 packages** | **9,409** | **76.5%** | **88.6%** |
+| Package (`internal/…`) | Statements | Unit tests | Unit + integration | 29.2: unit | 29.2: unit + integration |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| assistant/domain | 14 | 85.7% | 85.7% | 85.7% | 85.7% |
+| assistant/usecase | 285 | 96.1% | 96.1% | 96.1% | 96.1% |
+| auth/domain | 11 | 90.9% | 90.9% | 90.9% | 90.9% |
+| auth/usecase | 481 | 91.1% | 92.3% | 91.1% | 92.3% |
+| compile/domain | 8 | 12.5% | 12.5% | 12.5% | 12.5% |
+| compile/usecase | 452 | 82.7% | 83.8% | 82.7% | 83.8% |
+| embedding/usecase | 233 | 88.4% | 89.3% | 88.4% | 89.3% |
+| event/domain | 17 | 64.7% | 70.6% | 70.6% | 70.6% |
+| event/usecase | 1,195 | 54.4% | 90.5% | 86.0% | 93.0% |
+| health/domain | 12 | 100% | 100% | 100% | 100% |
+| health/usecase | 12 | 100% | 100% | 100% | 100% |
+| media/domain | 2 | 0% | 0% | 0% | 0% |
+| media/usecase | 615 | 87.2% | 87.8% | 87.2% | 87.8% |
+| messaging/domain | 11 | 54.5% | 54.5% | 54.5% | 54.5% |
+| messaging/usecase | 1,384 | 88.1% | 88.9% | 88.1% | 88.9% |
+| moderation/domain | 2 | 50.0% | 50.0% | 50.0% | 50.0% |
+| moderation/usecase | 193 | 78.2% | 91.7% | 78.2% | 91.7% |
+| notification/domain | 12 | 83.3% | 100% | 83.3% | 100% |
+| notification/usecase | 183 | 91.8% | 92.3% | 91.8% | 92.3% |
+| profile/domain | 43 | 88.4% | 88.4% | 88.4% | 88.4% |
+| profile/usecase | 1,022 | 94.4% | 94.9% | 94.4% | 94.9% |
+| project/domain | 53 | 11.3% | 75.5% | 81.1% | 81.1% |
+| project/usecase | 1,323 | 85.2% | 87.7% | 85.2% | 87.7% |
+| realtime/domain | 7 | 0% | 71.4% | 0% | 71.4% |
+| realtime/usecase | 317 | 89.0% | 90.5% | 89.6% | 90.5% |
+| recommendation/domain | 1 | 100% | 100% | 100% | 100% |
+| recommendation/usecase | 371 | 86.8% | 87.6% | 86.8% | 87.6% |
+| social/domain | 12 | 50.0% | 50.0% | 50.0% | 50.0% |
+| social/usecase | 1,138 | 31.5% | 80.9% | 92.4% | 92.6% |
+| **All 30 packages** | **9,409** | **76.5%** | **88.6%** | **88.3%** | **90.3%** |
 
 NFR-11.2 asks for 70%: met either way. It is not measured or enforced in CI.
+
+**29.2:** measured with `make cover` (unit) and `make cover-integration` (unit and integration,
+merged block by block) on 6 December 2026, through `backend/cmd/coverreport`, which reports 29
+packages because `embedding/domain` has no statements. CI's backend job fails under 70% on the unit
+number, the stack job on the combined one; both put the table in the job summary and upload the
+profile. The frontend job reports Jest coverage without a threshold. New unit tests: the feed,
+attachments and previews (`social/usecase`, 31.5% to 92.4%), the venue service and the import's runs
+(`event/usecase`, 54.4% to 86.0%), `project/domain/hybrid.go` (0% to 90.2%).
 
 **Lowest-covered important code** (files of 40 statements or more):
 
@@ -365,7 +380,7 @@ Permission and safety code in `internal/platform`, as information: `authz` 100%,
 
 | # | Item | ASVS / Top 10 | Status | Evidence |
 | --- | --- | --- | --- | --- |
-| 1 | Access control on every endpoint | V4, A01 | **pass**, 3 small test gaps | See 3.1 |
+| 1 | Access control on every endpoint | V4, A01 | **pass**, 3 small test gaps (**29.2: closed**) | See 3.1 |
 | 2 | Input validation | V5, A03 | **pass**, one gap | Strict JSON decoding refuses unknown fields and names the field (`TestEveryJSONBodyGetsFieldErrors`); usecases validate lengths and formats; database CHECKs back them (`make test-db` passes). **Gap:** `http.MaxBytesReader` is applied only to the routes in `bodyLimits` (`cmd/api/handlers.go`); every other JSON route reads an unbounded body (only the 15 s read timeout limits it) |
 | 3 | SQL parameters | V5.3, A03 | **pass** | All queries are sqlc with parameters. No SQL is built from strings in `internal/`; the only concatenation is `"EXPLAIN (ANALYZE, BUFFERS) " + q` on constant queries in the development tool `cmd/recseval` |
 | 4 | XSS / HTML rendering | V5.3, A03, NFR-8.2 | **pass** | No `dangerouslySetInnerHTML`, `innerHTML`, `insertAdjacentHTML`, `eval` or `new Function` in `frontend/src` or `sync/src`; posts, comments and reports render through `PostText` (React text and plain links); emails use `html/template`; PDFs are served with `Content-Security-Policy: sandbox` and `nosniff`, and pdf.js runs with scripts off. Missing defence in depth: no CSP on the app's pages (row 7) |
@@ -417,15 +432,20 @@ test. Each is still guarded by `platformGuards`, which `TestAdminRoutesAreGuarde
 
 | Endpoint | Guard | Behavioural refusal test |
 | --- | --- | --- |
-| `POST /admin/comments/{commentId}/removal` | `authz.RemoveAnyPostOrComment` | none (the post removal has one, `feed_integration_test.go:499`) |
-| `POST /admin/post-reports/{reportId}/resolve` | `authz.RemoveAnyPostOrComment` | none |
-| `GET /admin/post-reports/{reportId}` | `authz.RemoveAnyPostOrComment` | none (the list has one, `feed_integration_test.go:417`) |
+| `POST /admin/comments/{commentId}/removal` | `authz.RemoveAnyPostOrComment` | none (the post removal has one, `feed_integration_test.go:499`). **29.2:** `TestPostReportsAndRemoval` (post's author and commenter refused, comment kept) |
+| `POST /admin/post-reports/{reportId}/resolve` | `authz.RemoveAnyPostOrComment` | none. **29.2:** `TestPostReportsAndRemoval` (reporter and author refused, report stays open) |
+| `GET /admin/post-reports/{reportId}` | `authz.RemoveAnyPostOrComment` | none (the list has one, `feed_integration_test.go:417`). **29.2:** `TestPostReportsAndRemoval` (the reporter is refused and sees no text) |
 
 How this list was made: a script listed every operation in `docs/openapi.yaml` and searched the
 Go tests for calls with a refusal status nearby. Its output was too noisy to publish (tests
 build paths through helpers such as `compilesPath` and `userPath`), so every class above was
 checked by reading the tests, and every administrator route (28) was checked one by one. A
 non-admin route not named in the bullets above was not checked one by one.
+
+**29.2:** `TestEveryAdminRouteRefusesAResearcher` (`cmd/api/admin_test.go`, unit test, no database)
+sends every registered `/admin/` route (28) as a verified researcher through the wired router and
+requires the exact 403 body, and checks that an administrator is not refused by the guard, so a new
+administration route is tested behaviourally the day it is registered.
 
 ### 3.2 Dependency vulnerabilities (6 December 2026)
 
@@ -483,7 +503,7 @@ with an older patch release than the laptop; not checked in a CI log.
 | **NFR-6 test set** (SRS 8.2) | 2026-12-03 | Partly answered: template split for regression, a human-judged sheet for real text. The sheet has 250 rows no person has judged; the AI judge filled all 30 lists, so no kappa exists yet |
 | **Bangla in compiles** (FR-13.1) | 2026-11-23 | pdfLaTeX cannot typeset Bengali; the engine column exists, XeLaTeX with fonts is the noted path; not decided |
 | **Retention jobs ("29A")** | 2026-11-02, -08, -09 | Message-version purge (SRS 7, NFR-13), deleted messages' attachments, notifications over 90 days, `unread.changed` debouncing: none built |
-| **`\v` trim bug** | 2026-11-08 | Still present (Summary) |
+| **`\v` trim bug** | 2026-11-08 | Still present (Summary). **29.2: fixed** (migration 000049) |
 | **Orphan objects** | 2026-10-21 | A crash between storing an object and committing its row leaves an object no row points at (known gap) |
 | **Venue link checker guard** | this audit | Narrower than `safehttp` (section 3, row 12) |
 
@@ -497,22 +517,34 @@ Items marked **(ask)** need a decision or a new dependency first, as AGENTS.md r
 1. **Fix the `\v` trim bug.** New migration replacing `messages_body_trimmed` with a CHECK that
    trims the real vertical tab (`chr(11)`), a `constraints.sql` case for "Nov" and "v2", and an
    integration test that sends and edits such messages. (Bug in a Must, FR-16.1.)
+   **Status: done in 29.2.** Migration 000049 (`E' \t\n\r\f\x0B'`; down restores the old CHECK
+   `NOT VALID`); 0 of 141 development messages broke it; `constraints.sql` cases and
+   `TestMessageTextAtItsEdges` (shown failing at 000048).
 2. **Researcher-refusal tests for the 3 untested admin routes** (section 3.1), and one router
    test that sends every `/admin/` route as a researcher and expects 403, so the check becomes
    behavioural for every future route.
+   **Status: done in 29.2.** Section 3.1.
 3. **Unit tests for `social/usecase/feed.go`** (12% by unit tests): create, edit, delete, links,
    likes, comments and visibility rules with fakes.
+   **Status: done in 29.2.** `feed_rules_test.go` with in-memory fakes (`feed_fakes_test.go`).
 4. **Unit tests for `social/usecase/attachments.go` and `previews.go`**: limits, quota, expiry,
    preview queue.
+   **Status: done in 29.2.** `attachments_rules_test.go`; `social/usecase` 92.4% by unit tests.
 5. **Unit tests for `event/usecase/sync.go` and `service.go`**: mapping, upsert, locked and
    removed venues, the 24.1 rules.
+   **Status: done in 29.2.** `service_test.go`, `sync_run_test.go`; `event/usecase` 86.0% by unit tests.
+   `importer.go`'s `Import` is still covered only by the integration tests.
 6. **Table test for `project/domain/hybrid.go`** (0% by unit tests).
+   **Status: done in 29.2.** `hybrid_test.go`, 90.2% (the ID tie-break cannot be reached).
 7. **Coverage in CI (NFR-11.2):** the backend job prints the usecase/domain total from the unit
    tests and fails under 70%; the stack job reports the combined number.
+   **Status: done in 29.2.** Both jobs fail under 70% (section 2).
 8. **Editor test (FR-12.3):** `latex-editor.tsx` has highlighting, line numbers, undo, redo and
    find.
+   **Status: done in 29.2.** `editor/latex-editor.test.tsx` (12 tests).
 9. **Tidy stale notes:** delete the unused `ComingSoon` component and its test; correct the four
    stale comments listed in section 1.
+   **Status: done in 29.2.** Section 1's table.
 
 ### Chunk 29.3: security
 
@@ -563,7 +595,7 @@ Items marked **(ask)** need a decision or a new dependency first, as AGENTS.md r
 8. **FR-15.4 (Could):** compile job counts for the last 24 hours beside the embedding counts.
 9. **Firefox (NFR-7):** run `npm run e2e:collab` and the figure upload with Playwright's Firefox.
 10. **FR-17.5 to FR-17.8 (ask):** first settle the SRS conflict with section 8.1; no work until
-    then.
+    then. **29.2:** conflict settled (8.1 changed); the items themselves are not started.
 
 Not on the list, because they need decisions this chunk cannot make: the language model
 provider, the email provider and hosting (SRS 8.2), the Bangla search fix (its first step is a

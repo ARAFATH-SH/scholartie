@@ -136,7 +136,7 @@ jobs:
     needs: detect
     if: needs.detect.outputs.code == 'true' && needs.detect.outputs.go == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -168,8 +168,28 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # NFR-11.2: the unit tests, with coverage of the business logic (the usecase and domain
+      # packages of internal/, docs/hardening-audit.md section 2); fails under 70%. The table
+      # goes to the job summary and, with the profile, to the coverage-go-unit artifact, which
+      # the stack job adds its integration tests to.
       - name: Test
-        run: go test -race -count=1 ./...
+        working-directory: .
+        run: make cover
+
+      - name: Coverage summary
+        if: ${{ !cancelled() && hashFiles('backend/coverage-unit.md') != '' }}
+        run: cat coverage-unit.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: coverage-go-unit
+          path: |
+            backend/coverage-unit.out
+            backend/coverage-unit.md
+          if-no-files-found: warn
+          retention-days: 30
 
   frontend:
     name: Frontend (Node.js)
@@ -209,8 +229,28 @@ jobs:
       - name: Type check
         run: npm run typecheck
 
+      # Coverage is reported, not enforced (NFR-11.2 is about the API server's business logic).
       - name: Test
-        run: npm test
+        run: npm test -- --coverage --coverageReporters=text-summary --coverageReporters=json-summary --coverageReporters=lcov
+
+      - name: Coverage summary
+        if: ${{ !cancelled() && hashFiles('frontend/coverage/coverage-summary.json') != '' }}
+        run: |
+          node -e '
+            const t = require("./coverage/coverage-summary.json").total;
+            const row = (k) => `| ${k} | ${t[k].pct}% | ${t[k].covered} of ${t[k].total} |`;
+            console.log(["### Frontend coverage (reported only)", "", "| Measure | Covered | Count |", "| --- | ---: | ---: |",
+              ...["lines", "statements", "branches", "functions"].map(row)].join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: coverage-frontend
+          path: frontend/coverage/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Build
         run: npm run build
@@ -393,7 +433,7 @@ jobs:
       (needs.frontend.result == 'success' || needs.frontend.result == 'skipped') &&
       (needs.ai.result == 'success' || needs.ai.result == 'skipped')
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -463,8 +503,33 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
+      # The backend job's unit profile, so the report below is unit and integration together.
+      - name: Download unit coverage
+        if: needs.backend.result == 'success'
+        uses: actions/download-artifact@v5
+        with:
+          name: coverage-go-unit
+          path: backend
+
+      # make cover-integration runs the same tests as make test-integration, with coverage of
+      # the business logic, merges the unit profile and fails under 70% (NFR-11.2).
       - name: Repository tests (Go)
-        run: make test-integration
+        run: make cover-integration
+
+      - name: Coverage summary
+        if: ${{ !cancelled() && hashFiles('backend/coverage-combined.md') != '' }}
+        run: cat backend/coverage-combined.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v5
+        with:
+          name: coverage-go-combined
+          path: |
+            backend/coverage-integration.out
+            backend/coverage-combined.md
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Show container logs
         if: failure()

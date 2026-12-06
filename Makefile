@@ -23,7 +23,7 @@ COMPILE_IMAGE     ?= researchsphere-compile:dev
 MIGRATIONS_DIR := backend/db/migrations
 
 .DEFAULT_GOAL := help
-.PHONY: help up down logs ps psql check migrate migrate-down migrate-new admin unadmin seed-ui-compare seed-dev sample-data sample-purge sample-venues-purge purge-unverified send-digests venue-sync calibrate-recs eval-recs bench-recs calibrate-venues eval-venues eval-search bench-search eval eval-judge eval-judge-ai eval-judge-score embed-backfill backfill-main-tex purge-compile-output update-disposable-domains api web stop web-clean ai-build ai-up ai-fetch-model ai-logs sync sync-build sync-load compile-image compile-worker bench-compile compile-trace generate check-generated test test-prepare test-db test-go test-integration test-one test-web test-ai test-sync test-compile test-compile-sandbox lint lint-go lint-web lint-ai lint-sync lint-compile
+.PHONY: help up down logs ps psql check migrate migrate-down migrate-new admin unadmin seed-ui-compare seed-dev sample-data sample-purge sample-venues-purge purge-unverified send-digests venue-sync calibrate-recs eval-recs bench-recs calibrate-venues eval-venues eval-search bench-search eval eval-judge eval-judge-ai eval-judge-score embed-backfill backfill-main-tex purge-compile-output update-disposable-domains api web stop web-clean ai-build ai-up ai-fetch-model ai-logs sync sync-build sync-load compile-image compile-worker bench-compile compile-trace generate check-generated test test-prepare test-db test-go test-integration test-one cover cover-integration test-web test-ai test-sync test-compile test-compile-sandbox lint lint-go lint-web lint-ai lint-sync lint-compile
 
 help: ## List the available commands
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN {FS = ":.*## "} {printf "  make %-16s %s\n", $$1, $$2}'
@@ -292,6 +292,23 @@ count ?= 1
 test-one: test-prepare ## Run one integration test: make test-one pkg=./internal/x/ run=TestName [count=1]
 	@if [[ -z "$(pkg)" || -z "$(run)" ]]; then echo "usage: make test-one pkg=./internal/x/ run=TestName [count=1]" >&2; exit 2; fi
 	cd backend && go test -race -count="$(count)" -p 1 -tags=integration -run "$(run)" "$(pkg)"
+
+# NFR-11.2: statement coverage of the business logic, the usecase and domain packages of
+# backend/internal (docs/hardening-audit.md, section 2). -coverpkg counts a package exercised
+# by another package's tests. Profiles go to backend/coverage-*.out (ignored by git).
+COVER_MIN ?= 70
+COVER_PKGS = $$(go list ./internal/... | grep -E '/internal/[^/]+/(usecase|domain)$$' | paste -sd, -)
+
+cover: ## Measure business-logic coverage with the unit tests and fail under COVER_MIN (70) percent (NFR-11.2)
+	cd backend && go test -race -count=1 -covermode=atomic -coverpkg="$(COVER_PKGS)" -coverprofile=coverage-unit.out ./...
+	cd backend && go run ./cmd/coverreport -min $(COVER_MIN) -title "Business-logic coverage, unit tests" -md coverage-unit.md coverage-unit.out
+
+# The integration run adds its profile to the unit one, so run make cover first (CI downloads
+# the backend job's). Without coverage-unit.out it reports the integration tests alone.
+cover-integration: test-prepare ## Measure business-logic coverage with the integration tests added to make cover's and fail under COVER_MIN (needs make up)
+	cd backend && go test -race -count=1 -p 1 -tags=integration -covermode=atomic -coverpkg="$(COVER_PKGS)" -coverprofile=coverage-integration.out ./internal/... ./cmd/...
+	cd backend && go run ./cmd/coverreport -min $(COVER_MIN) -title "Business-logic coverage, unit and integration tests" -md coverage-combined.md \
+		coverage-integration.out $$( [[ -f coverage-unit.out ]] && echo coverage-unit.out )
 
 test-web: ## Run the frontend tests (Jest)
 	cd frontend && npm test
