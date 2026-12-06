@@ -5,8 +5,8 @@ Nothing was changed in this chunk except this file. Every number below was measu
 date on the development laptop; the commands to reproduce each are given with it.
 
 **Status updates.** Fixes made later are marked inline where the audit names the problem:
-**29.2:** for chunk 29.2 (tests and coverage, 6 December 2026). The audit's own text and numbers
-are left as they were measured.
+**29.2:** for chunk 29.2 (tests and coverage, 6 December 2026), **29.3:** for chunk 29.3
+(security, 6 December 2026). The audit's own text and numbers are left as they were measured.
 
 Sources read: `docs/SRS.md`, `docs/decisions.md`, `docs/evaluation.md`, `docs/openapi.yaml`, the
 code, the tests and the CI workflows. Checks run: Go unit and integration tests with coverage,
@@ -39,6 +39,9 @@ database and the GitHub API.
   bodies, 13 reachable Go standard library vulnerabilities (fixed in Go 1.26.9), one moderate
   Next.js advisory set in a production dependency, no vulnerability scan in CI, and `main` is
   not protected.
+  **29.3:** all closed except branch protection (the owner's action in GitHub): per-address
+  limits and a mail limit (NFR-8.4, new), headers on every page and API answer, a 1 MiB body
+  cap, Go 1.26.11, Next.js 16.4.6, scans in CI and Dependabot (section 6, chunk 29.3).
 - **Capacity:** every NFR-1 number is one client calling the usecase in sequence; no test puts
   many users on the HTTP API at once. NFR-12 is measured against a fake API.
 - **Open items:** Bangla search (P@10 0.670 against 0.925 English), venue coverage (114 open
@@ -61,7 +64,7 @@ its ID was found by name.
 | Priority | Done | Partial | Not started | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Must | 109 (one by design) | 4 | 2 (NFR-14, FR-17.8) | 115 |
-| Should | 47 | 1 (NFR-12) | 4 (FR-17.5, 17.6, 17.7, NFR-8.3) | 52 |
+| Should | 47 | 1 (NFR-12) | 4 (FR-17.5, 17.6, 17.7, NFR-8.3) | 52 (**29.3:** NFR-8.3 done; NFR-8.4 added, done: 49 of 53) |
 | Could | 3 | 1 (FR-15.4) | 0 | 4 |
 | **All** | **159** | **6** | **6** | **171** |
 
@@ -80,7 +83,7 @@ its ID was found by name.
 
 | ID | Priority | Status | What is missing |
 | --- | --- | --- | --- |
-| NFR-8.3 | Should | not started | 10 requests a minute per address on register, login and reset |
+| NFR-8.3 | Should | not started | 10 requests a minute per address on register, login and reset. **29.3: done** |
 | NFR-12 | Should | partial | Measured with a fake API (`make sync-load`); the real API and PostgreSQL under 40 editors are not |
 | FR-17.5 | Should | not started | Google sign-in. **SRS conflict:** SRS 8.1 still lists "Login through Google or ORCID" as out of scope for 1.0, while FR-17.5 and FR-17.6 are Should. Needs a decision before any work. **29.2: conflict settled**: 8.1 no longer lists it (decisions.md 2026-12-06); still not started |
 | FR-17.6 | Should | not started | ORCID sign-in (same conflict) |
@@ -250,9 +253,10 @@ its ID was found by name.
 | NFR-5 | Must | partial | `internal/auth/adapter/argon2`, `internal/auth/usecase/token.go` | `argon2/hasher_test.go`, `constraints.sql` | Argon2id and SHA-256 token hashes done; HTTPS is not set up anywhere in the repository (no reverse proxy or TLS config, no HSTS); `Secure` cookies only when `APP_BASE_URL` is https |
 | NFR-6 | Must | done | `cmd/recseval/eval.go`, `Makefile` | `make eval`, `regress_test.go` | A public test set is still open (SRS 8.2); template numbers are optimistic |
 | NFR-7 | Must | partial | `.github/workflows/ci.yml` | CI itself | CI runs on PRs and pushes to main, but `main` has no branch protection or ruleset (GitHub API, 2026-12-06), so a failing change can be merged; Firefox is never tested (Playwright scripts use Chromium only) |
-| NFR-8.1 | Must | done | sqlc queries, `internal/api/gen/decode.go`, usecase validation | `TestEveryJSONBodyGetsFieldErrors`, sqlc only | No size cap on JSON bodies of routes outside `bodyLimits` (`cmd/api/handlers.go`) |
+| NFR-8.1 | Must | done | sqlc queries, `internal/api/gen/decode.go`, usecase validation | `TestEveryJSONBodyGetsFieldErrors`, sqlc only | No size cap on JSON bodies of routes outside `bodyLimits` (`cmd/api/handlers.go`). **29.3:** 1 MiB default, `TestDefaultBodyLimit` |
 | NFR-8.2 | Must | done | `web: features/feed/post-text.tsx`, React text rendering only | `post-text` tests, `feed_test.go` | — |
-| NFR-8.3 | Should | not started | — | — | No per-address limit on register, login or reset; only the per-account lockout (FR-2.7) |
+| NFR-8.3 | Should | not started | — | — | No per-address limit on register, login or reset; only the per-account lockout (FR-2.7). **29.3: done:** `cmd/api/addresslimit.go`, `httpx.ClientAddress`; `TestAddressLimitOnAuthRoutes`, `TestAddressLimitBehindProxy`, `TestAddressLimitWithRedis`, `TestClientAddress` |
+| NFR-8.4 | Should | **29.3: done** (added to the SRS in 29.3) | `internal/auth/usecase/mailthrottle.go`, `platform/redis/window.go` | `TestResendVerificationMailLimitPerAddress`, `TestRequestPasswordResetMailLimitPerAddress`, `TestMailLimitPerSender`, `TestWindowsHit` | — |
 | NFR-9.1 | Must | done (by design) | Data model (SRS 7) | — | No automated check |
 | NFR-9.2 | Must | done | `internal/assistant/domain/assistant.go`, `internal/assistant/usecase/service.go` | `cmd/api/assistant_integration_test.go` | — |
 | NFR-10.1 | Must | done | `sync/src/server.ts`, `internal/project/usecase/collab.go` | `cmd/api/collab_integration_test.go`, `sync/test/persistence.test.ts` | — |
@@ -381,24 +385,24 @@ Permission and safety code in `internal/platform`, as information: `authz` 100%,
 | # | Item | ASVS / Top 10 | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | 1 | Access control on every endpoint | V4, A01 | **pass**, 3 small test gaps (**29.2: closed**) | See 3.1 |
-| 2 | Input validation | V5, A03 | **pass**, one gap | Strict JSON decoding refuses unknown fields and names the field (`TestEveryJSONBodyGetsFieldErrors`); usecases validate lengths and formats; database CHECKs back them (`make test-db` passes). **Gap:** `http.MaxBytesReader` is applied only to the routes in `bodyLimits` (`cmd/api/handlers.go`); every other JSON route reads an unbounded body (only the 15 s read timeout limits it) |
+| 2 | Input validation | V5, A03 | **pass**, one gap | Strict JSON decoding refuses unknown fields and names the field (`TestEveryJSONBodyGetsFieldErrors`); usecases validate lengths and formats; database CHECKs back them (`make test-db` passes). **Gap:** `http.MaxBytesReader` is applied only to the routes in `bodyLimits` (`cmd/api/handlers.go`); every other JSON route reads an unbounded body (only the 15 s read timeout limits it) **29.3:** every route now has a cap, 1 MiB by default (413 `request_too_large`). |
 | 3 | SQL parameters | V5.3, A03 | **pass** | All queries are sqlc with parameters. No SQL is built from strings in `internal/`; the only concatenation is `"EXPLAIN (ANALYZE, BUFFERS) " + q` on constant queries in the development tool `cmd/recseval` |
-| 4 | XSS / HTML rendering | V5.3, A03, NFR-8.2 | **pass** | No `dangerouslySetInnerHTML`, `innerHTML`, `insertAdjacentHTML`, `eval` or `new Function` in `frontend/src` or `sync/src`; posts, comments and reports render through `PostText` (React text and plain links); emails use `html/template`; PDFs are served with `Content-Security-Policy: sandbox` and `nosniff`, and pdf.js runs with scripts off. Missing defence in depth: no CSP on the app's pages (row 7) |
+| 4 | XSS / HTML rendering | V5.3, A03, NFR-8.2 | **pass** | No `dangerouslySetInnerHTML`, `innerHTML`, `insertAdjacentHTML`, `eval` or `new Function` in `frontend/src` or `sync/src`; posts, comments and reports render through `PostText` (React text and plain links); emails use `html/template`; PDFs are served with `Content-Security-Policy: sandbox` and `nosniff`, and pdf.js runs with scripts off. Missing defence in depth: no CSP on the app's pages (row 7) **29.3:** the pages now have a nonce CSP. |
 | 5 | CSRF and cookies | V3, V4.2, A01 | **pass** | `rs_access` and `rs_refresh` are `HttpOnly`, `SameSite=Lax`, `Secure` under https; the refresh cookie is limited to `/api/v1/auth`; no CORS (same-origin rewrite); every state change is a non-GET method, which Lax keeps cross-site requests from carrying cookies on; the WebSocket checks `Origin` exactly (`internal/realtime/adapter/http/handler.go:89`), the sync server checks its allowed origins |
-| 6 | Rate limits (NFR-8.3) | V2.2, V11, A04, A07 | **gap** | Register, login, password reset and resend verification have **no** limit per address. Login has the per-account lockout (FR-2.7, 5 in 15 minutes). Consequences: reset and verification mail can be sent to any address as often as asked (mail bombing, provider reputation); registration says when an address is taken (required by FR-1.2), so addresses can be enumerated at full speed. The API sits behind the Next.js rewrite, so its `RemoteAddr` is the web server's: a per-address limit needs a trusted forwarded-for header. Other limits exist (uploads, search, connection requests, messages, membership, compiles, archive, assistant) and fail open when Redis is down (by decision) |
-| 7 | Security headers | V14.4, A05 | **gap** | `frontend/next.config.ts` sets no headers: no `Content-Security-Policy`, `frame-ancestors` or `X-Frame-Options` (click-jacking), `Referrer-Policy`, `Permissions-Policy` or `Strict-Transport-Security`. The API sets `nosniff` on errors and file responses only |
+| 6 | Rate limits (NFR-8.3) | V2.2, V11, A04, A07 | **gap** | Register, login, password reset and resend verification have **no** limit per address. Login has the per-account lockout (FR-2.7, 5 in 15 minutes). Consequences: reset and verification mail can be sent to any address as often as asked (mail bombing, provider reputation); registration says when an address is taken (required by FR-1.2), so addresses can be enumerated at full speed. The API sits behind the Next.js rewrite, so its `RemoteAddr` is the web server's: a per-address limit needs a trusted forwarded-for header. Other limits exist (uploads, search, connection requests, messages, membership, compiles, archive, assistant) and fail open when Redis is down (by decision) **29.3: closed:** 10 a minute per client address on the five routes (429, `Retry-After`), `X-Forwarded-For` believed only from `TRUSTED_PROXIES` (Next.js adds none and forwards a client's own, so it may be trusted only behind an appending proxy, `docs/deploy.md`); verification and reset mail at most 3 an hour per address and 10 per sender address (NFR-8.4). |
+| 7 | Security headers | V14.4, A05 | **gap** | `frontend/next.config.ts` sets no headers: no `Content-Security-Policy`, `frame-ancestors` or `X-Frame-Options` (click-jacking), `Referrer-Policy`, `Permissions-Policy` or `Strict-Transport-Security`. The API sets `nosniff` on errors and file responses only **29.3: closed:** pages get `src/proxy.ts`'s nonce policy (no inline scripts), `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS under https; every API answer the same headers with `default-src 'none'`; no page is framed by the app, so the PDF answers' policy is `frame-ancestors 'none'` too. Checked in Chrome by `npm run e2e:csp` (production build and `next dev`). |
 | 8 | Secrets | V2.10, V6.4, A02 | **pass** | `.env` and `.env.*` are ignored and were never committed; a pattern scan found no keys (Groq, OpenAI, AWS, private keys) in the repository; the config refuses a `JWT_SECRET` under 32 bytes and an `UNSUBSCRIBE_SECRET` equal to it; the assistant key is never logged (decision 2026-12-01); the internal listener needs per-service bearer tokens |
 | 9 | Password and token storage (NFR-5) | V2.4, V3, A02, A07 | **pass** | Argon2id (19 MiB, t=2, 16-byte salt; `argon2/hasher_test.go`); one-time and refresh tokens stored as SHA-256 only; refresh rotation with reuse detection (`TestRefreshWithAReusedTokenEndsTheSession`); JWT HS256 only, `exp` required (`TestVerifyRefuses`); unknown email checks a dummy hash (timing) |
-| 10 | Dependency vulnerabilities | V14.2, A06 | **gap** | See 3.2. No scan runs in CI |
+| 10 | Dependency vulnerabilities | V14.2, A06 | **gap** | See 3.2. No scan runs in CI **29.3: closed:** scans in CI (`make audit-*`), Dependabot weekly; see 3.2. |
 | 11 | File uploads | V12, A04 | **pass** | Type read from content (`sniff`), never from the name; sizes fixed in the presigned POST and by `MaxBytesReader`; ClamAV scans before anyone else can download, infected files deleted at once; private bucket, presigned GETs of 5 to 10 minutes after a permission check; Office files always `Content-Disposition: attachment`; image metadata stripped except Orientation; path rules in the database (no `..`, 8 levels). The ClamAV adapter test skips unless `TEST_CLAMAV_ADDR` is set; the EICAR job runs on pushes to main and nightly only |
-| 12 | SSRF (link previews, venue sync) | V5.2.6, V12.6, A10 | **pass**, one hardening | Link previews go through `internal/platform/safehttp` (http/https, ports 80 and 443, resolve once and dial the checked address, private, reserved, metadata, NAT64, 6to4 and mapped IPv6 refused, each redirect checked; 91.1% covered). Venue journal links are checked by `internal/event/adapter/feeds/links.go` with its own guard on the dialled address (https only, 5 redirects). That guard is narrower: any port, and it does not refuse documentation, benchmarking, reserved, NAT64 or 6to4 ranges. OpenAlex, ORCID, the language model and the AI service use fixed hosts from configuration |
+| 12 | SSRF (link previews, venue sync) | V5.2.6, V12.6, A10 | **pass**, one hardening | Link previews go through `internal/platform/safehttp` (http/https, ports 80 and 443, resolve once and dial the checked address, private, reserved, metadata, NAT64, 6to4 and mapped IPv6 refused, each redirect checked; 91.1% covered). Venue journal links are checked by `internal/event/adapter/feeds/links.go` with its own guard on the dialled address (https only, 5 redirects). That guard is narrower: any port, and it does not refuse documentation, benchmarking, reserved, NAT64 or 6to4 ranges. OpenAlex, ORCID, the language model and the AI service use fixed hosts from configuration **29.3:** the link checker now dials only port 443 on addresses `safehttp.AddrAllowed` accepts. |
 | 13 | Compile sandbox (NFR-4) | V12.3, V14, A04 | **pass** | `compile/internal/sandbox/sandbox.go`: network none, read-only root, non-root user, all capabilities dropped, `no-new-privileges`, 64 processes, 1 GiB memory with no swap, 60 s kill, Landlock limiting reads to the project and TeX Live (the worker refuses to start without it), shell escape off; `make test-compile-sandbox` reads `/etc/passwd`, `/proc/self/environ` and `../` through 10 primitives (nightly CI). Known limits (decisions 2026-11-23): Landlock does not cover `stat` (file existence and size can be learnt); gVisor with Landlock is untested; the worker holds the Docker socket (root on its host), so it must run on its own machine or VM |
 | 14 | WebSocket authentication | V3, V4, A01, A07 | **pass** | API socket: access cookie and exact `Origin`; suspension closes the user's sockets; events only to members (`realtime_integration_test.go`). Sync server: one-use, expiring ticket from the API (`TestCollabTickets`), allowed origins, a viewer's edits discarded (`sync/test/access.test.ts`) |
 | 15 | Logging of sensitive data | V7.1, A09 | **pass** | The access log has method, path (no query string), status, duration and request ID; a 500 adds its cause. Assistant prompts, answers and keys are never logged; lockout keys in Redis are hashes of the address. No log call names an email, password, token or prompt (search of `slog` and `console` calls) |
 | 16 | Transport (HTTPS) | V9, A02, NFR-5, NFR-13 | **gap** | Nothing in the repository sets up TLS for the web client, API, WebSockets or sync server; production SMTP must use TLS (enforced). Depends on hosting (SRS 8.2) |
 | 17 | Errors reveal nothing | V7.4, FR-3.3 | **pass** | One error shape; recovered panics answer a fixed 500 with no stack; refusals use one body (`forbiddenBody`); non-members get 404 for projects, conversations and posts |
 | 18 | Sessions | V3 | **pass** | 15-minute access token, 30-day refresh with rotation; logout ends that device; password reset or change ends all sessions; suspension revokes sessions (the access token lives out its 15 minutes, accepted in decisions 2026-11-05) |
-| 19 | Branch protection (NFR-7) | V14.1, A08 | **gap** | `main` has neither branch protection nor a ruleset; the repository is public |
+| 19 | Branch protection (NFR-7) | V14.1, A08 | **gap** | `main` has neither branch protection nor a ruleset; the repository is public **29.3:** still open: the owner's action in GitHub (section 6, 29.3 item 10). |
 
 ### 3.1 Access control on every endpoint
 
@@ -461,6 +465,14 @@ administration route is tested behaviourally the day it is registered.
 
 CI builds with the version in `go.mod` (`go 1.26.0`, through `go-version-file`), so it may build
 with an older patch release than the laptop; not checked in a CI log.
+
+**29.3 (6 December 2026):** `govulncheck` 1.10.0 in `backend/` and `compile/`: **no
+vulnerabilities found** (Go 1.26.11 through the `toolchain` line, which CI follows and now
+checks; `golang.org/x/net` 0.63.0, `x/crypto` 0.60.0, `klauspost/compress` 1.20.5). `npm audit
+--omit=dev` in `frontend/` (Next.js 16.4.6) and `sync/`: **0**. `pip-audit` on `ai/` **with the
+model extra**, which this audit left out: it found 30 advisories in `filelock` 4.2.5 (local
+lock-file attacks, through torch and Hugging Face), fixed by `filelock` 4.3.0; now **0**, CPU
+torch checked as its PyPI release.
 
 ## 4. Performance and capacity
 
@@ -532,7 +544,8 @@ Items marked **(ask)** need a decision or a new dependency first, as AGENTS.md r
    **Status: done in 29.2.** `attachments_rules_test.go`; `social/usecase` 92.4% by unit tests.
 5. **Unit tests for `event/usecase/sync.go` and `service.go`**: mapping, upsert, locked and
    removed venues, the 24.1 rules.
-   **Status: done in 29.2.** `service_test.go`, `sync_run_test.go`; `event/usecase` 86.0% by unit tests.
+   **Status: done in 29.2.** `service_test.go`, `sync_run_test.go`; `event/usecase` 86.0% by
+   unit tests.
    `importer.go`'s `Import` is still covered only by the integration tests.
 6. **Table test for `project/domain/hybrid.go`** (0% by unit tests).
    **Status: done in 29.2.** `hybrid_test.go`, 90.2% (the ID tie-break cannot be reached).
@@ -551,29 +564,52 @@ Items marked **(ask)** need a decision or a new dependency first, as AGENTS.md r
 1. **Go 1.26.9:** add `toolchain go1.26.9` to `backend/go.mod` and `compile/go.mod` (CI follows
    it), bump `golang.org/x/net`, `golang.org/x/crypto` and `klauspost/compress`; govulncheck must
    then report 0 reachable.
+   **Status: done in 29.3.** Go **1.26.11** (the current patch release) in both `go.mod`s, the
+   compile worker's and the sandbox's Dockerfiles (digest-pinned), and CI (a step fails on
+   another version); govulncheck reports none in either module; `make test-compile-sandbox`
+   passes with the rebuilt image.
 2. **Client address behind the proxy:** a `TRUSTED_PROXIES` setting and one helper that takes the
    client address from `X-Forwarded-For` only when the direct peer is trusted; tests for
    spoofed headers. (Needed by item 3.)
+   **Status: done in 29.3.** `TRUSTED_PROXIES`, `httpx.ClientAddress` (right-most untrusted
+   hop); `TestClientAddress` (spoofed, chained, garbled headers). Default empty: Next.js
+   forwards a client's own `X-Forwarded-For` unchanged (`docs/deploy.md`).
 3. **NFR-8.3:** 10 requests a minute per address on register, login and password reset (request
    and confirm), and resend verification, in Redis like the other limiters; 429 with
    `Retry-After`; tests at 10 and 11.
+   **Status: done in 29.3.** `cmd/api/addresslimit.go`; tests at 10 and 11 per route, per
+   address, behind the proxy, fail open, and with Redis.
 4. **Mail throttle per account (ask):** at most N reset and verification emails per address per
    hour, answered exactly as now so FR-2.4 still holds. Not in the SRS today.
+   **Status: done in 29.3** (decided: 3 an hour per address, 10 per sender address, added to the
+   SRS as NFR-8.4). Same 202 answers; older links keep working.
 5. **Security headers for the web client:** CSP (self, the API's WebSocket and sync origins, the
    storage origin for presigned figure uploads), `frame-ancestors 'self'`, `Referrer-Policy`,
    `X-Content-Type-Options`, `Permissions-Policy`, HSTS in production; `nosniff` on every API
    JSON answer. Check the workspace, PDF viewer and uploads still work.
+   **Status: done in 29.3.** Nonce CSP from `src/proxy.ts` (`cacheComponents` off,
+   decisions.md), `frame-ancestors 'none'` (no page is framed), API headers on every answer;
+   `npm run e2e:csp` passes, and `e2e:collab` and `e2e:figures` check for violations.
 6. **Default JSON body cap:** a limit (such as 64 KiB) on every route not in `bodyLimits`, 413
    `request_too_large`, a test.
+   **Status: done in 29.3.** 1 MiB (chosen over 64 KiB), 413 `request_too_large`;
+   `TestDefaultBodyLimit`, `TestEveryRouteHasABodyLimit`.
 7. **Next.js 16.5.0 (ask):** dependency upgrade for the advisories in section 3.2; run the full
    frontend checks and `npm run build`.
+   **Status: done in 29.3** with **16.4.6** (decided: the advisories end at 16.4.4); frontend
+   lint, type check, tests and `npm run build` pass; `ui:compare` run.
 8. **Vulnerability scans in CI:** `govulncheck` in the backend and compile jobs, `npm audit
    --omit=dev --audit-level=moderate` in the frontend and sync jobs, `pip-audit` in the AI job.
    CI job names stay as they are.
+   **Status: done in 29.3**, with `--audit-level=high` (decided) and pip-audit including the
+   model extra; plus weekly Dependabot (`.github/dependabot.yml`). Job names unchanged.
 9. **Venue link checker:** use `safehttp`'s address and port rules in
    `event/adapter/feeds/links.go`, keeping https only.
+   **Status: done in 29.3.** Port 443 only and `safehttp.AddrAllowed`; tested on every refused
+   range.
 10. **Branch protection on `main` (your action in GitHub):** require the CI status checks by the
     names AGENTS.md lists. Claude should not change repository settings.
+   **Status: open:** for the owner in GitHub. Not changed by Claude.
 
 ### Chunk 29.4: load and Should items
 

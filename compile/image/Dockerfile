@@ -48,7 +48,7 @@ RUN root="$(kpsewhich -var-value SELFAUTOPARENT)" \
  && ln -sfn /tmp/rs-biber-inc.lock "$RS_BIBER_CACHE/inc.lock" \
  && chmod -R a+rX,go-w "$RS_BIBER_CACHE"
 
-FROM golang:1.26.8@sha256:eb36c1664dd974cde625f736e02c204383deebe03977365caaec5bf49f794348 AS landlock
+FROM golang:1.26.11@sha256:dd1390438221f8eeb6ac8d2c298a22a55a7212a09d2e66bee100f6103e036d62 AS landlock
 WORKDIR /src
 COPY landlock/main.go ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /rs-landlock main.go

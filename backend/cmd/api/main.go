@@ -174,6 +174,12 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	attempts := authredis.New(rdb)
 	defer func() { _ = attempts.Close() }()
+	// NFR-8.3: requests per client address on the auth routes; NFR-8.4: verification and
+	// reset emails per address and per sender.
+	addressWindows := redis.NewWindows(rdb, "ratelimit:address:")
+	defer func() { _ = addressWindows.Close() }()
+	mailWindows := redis.NewWindows(rdb, "ratelimit:mail:")
+	defer func() { _ = mailWindows.Close() }()
 
 	connectLimiter := socialredis.New(rdb)
 	defer func() { _ = connectLimiter.Close() }()
@@ -257,6 +263,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	go digests.RunDigests(ctx, digestInterval)
 	authCfg := authConfig(cfg, logger)
 	authCfg.Sessions, authCfg.Restrictions = realtime.events, standings
+	authCfg.Mails = mailWindows
 	auth := authusecase.New(authpg.NewStore(pool), argon2.New(argon2.DefaultParams), mailer, tokens, attempts, authCfg, time.Now, logger)
 	go auth.RunUnverifiedPurge(ctx, unverifiedPurgeInterval)
 	moderation := moderationusecase.New(moderationStore, postgres.NewTransactor(pool), moderationAccounts{auth: auth, events: realtime.events},
@@ -342,7 +349,10 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 		compilehttp.NewHandler(compiles),
 		newVenues(pool, venueSync, venueChanges{recs: recommendations}),
 		assistanthttp.NewHandler(assistant),
-		serviceAndSessionAuth([]byte(cfg.SyncServiceToken), []byte(cfg.CompileServiceToken), httpx.RequireAuth(tokens, time.Now)))
+		withClientLimits(cfg.TrustedProxies, addressWindows, logger,
+			serviceAndSessionAuth([]byte(cfg.SyncServiceToken), []byte(cfg.CompileServiceToken), httpx.RequireAuth(tokens, time.Now))))
+	// Security headers on every answer of both listeners; HSTS only when the site is https.
+	handler = httpx.SecurityHeaders(cfg.CookieSecure)(handler)
 
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", ":"+strconv.Itoa(cfg.Port))

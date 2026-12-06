@@ -8,6 +8,7 @@ import (
 	"math"
 	"net"
 	"net/mail"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -176,6 +177,13 @@ type Config struct {
 	// uses https, so the session cookies are sent only over HTTPS outside local work.
 	JWTSecret    []byte
 	CookieSecure bool
+
+	// TrustedProxies are the networks whose X-Forwarded-For the API believes when it takes
+	// the client address for the per-address limits (TRUSTED_PROXIES, NFR-8.3, NFR-8.4).
+	// Next.js forwards a client's header unchanged and adds none, so its server belongs here
+	// only with a reverse proxy in front of it that appends the client's address. Empty
+	// means the direct peer is the client.
+	TrustedProxies []netip.Prefix
 
 	// UnsubscribeSecret signs the unread message digest's unsubscribe links (FR-16.11). The
 	// links never expire, so changing it breaks every link already sent. A key: never log it.
@@ -388,6 +396,9 @@ func Load(getenv func(string) string) (Config, error) {
 		errs = append(errs, err)
 	}
 	cfg.CookieSecure = strings.HasPrefix(cfg.AppBaseURL, "https://")
+	if cfg.TrustedProxies, err = parsePrefixes("TRUSTED_PROXIES", getenv("TRUSTED_PROXIES")); err != nil {
+		errs = append(errs, err)
+	}
 
 	if err := checkHostPort("S3_ENDPOINT", cfg.Storage.Endpoint); err != nil {
 		errs = append(errs, err)
@@ -629,6 +640,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("mail_from", c.MailFrom.String()),
 		slog.String("app_base_url", c.AppBaseURL),
 		slog.Bool("cookie_secure", c.CookieSecure),
+		slog.Any("trusted_proxies", c.TrustedProxies),
 		slog.String("s3_endpoint", c.Storage.Endpoint),
 		slog.String("s3_region", c.Storage.Region),
 		slog.String("s3_bucket", c.Storage.Bucket),
@@ -691,6 +703,31 @@ func parseDomains(name, raw string) ([]string, error) {
 		}
 		if !slices.Contains(out, d) {
 			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// parsePrefixes reads a comma-separated list of networks in CIDR notation, such as
+// 127.0.0.1/32,::1/128; a bare address means that address alone. Empty means none.
+func parsePrefixes(name, raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for v := range strings.SplitSeq(raw, ",") {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(v)
+		if err != nil {
+			a, aerr := netip.ParseAddr(v)
+			if aerr != nil || a.Zone() != "" {
+				return nil, fmt.Errorf("%s must be networks separated by commas, such as 127.0.0.1/32,::1/128, got %q", name, v)
+			}
+			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
+		}
+		p = p.Masked()
+		if !slices.Contains(out, p) {
+			out = append(out, p)
 		}
 	}
 	return out, nil

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -745,6 +746,32 @@ func TestLoadEmailTrustSettings(t *testing.T) {
 	} {
 		if _, err := Load(env(bad)); err == nil {
 			t.Errorf("Load(%v) succeeded, want an error", bad)
+		}
+	}
+}
+
+// NFR-8.3: TRUSTED_PROXIES lists the networks whose X-Forwarded-For is believed; a bare
+// address is that address alone; empty means none.
+func TestLoadTrustedProxies(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": testDBURL, "REDIS_URL": testRedisURL}
+	cfg, err := Load(env(base))
+	if err != nil || len(cfg.TrustedProxies) != 0 {
+		t.Fatalf("default: TrustedProxies = %v, %v; want none", cfg.TrustedProxies, err)
+	}
+	cfg, err = Load(env(with(base, "TRUSTED_PROXIES", " 127.0.0.1/32, ::1/128,10.1.2.3, 10.0.0.0/8 ,127.0.0.1/32,")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []netip.Prefix{
+		netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128"),
+		netip.MustParsePrefix("10.1.2.3/32"), netip.MustParsePrefix("10.0.0.0/8"),
+	}
+	if !slices.Equal(cfg.TrustedProxies, want) {
+		t.Errorf("TrustedProxies = %v, want %v", cfg.TrustedProxies, want)
+	}
+	for _, bad := range []string{"localhost", "10.0.0.0/33", "fe80::1%eth0", "10.0.0.0/8;"} {
+		if _, err := Load(env(with(base, "TRUSTED_PROXIES", bad))); err == nil {
+			t.Errorf("TRUSTED_PROXIES=%q loaded, want an error", bad)
 		}
 	}
 }

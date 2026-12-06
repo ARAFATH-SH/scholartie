@@ -28,7 +28,7 @@ dev = [
 package = false
 # Reproducible lock: transitive packages are resolved as of this date too. Move it forward
 # on purpose when upgrading (versions at least two weeks old, docs/decisions.md).
-exclude-newer = "2026-10-31T00:00:00Z"
+exclude-newer = "2026-11-23T00:00:00Z"
 
 # CPU-only torch (no CUDA): several GB smaller.
 [tool.uv.sources]

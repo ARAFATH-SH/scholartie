@@ -8140,6 +8140,22 @@ export interface components {
     };
     responses: {
         /**
+         * @description `rate_limited` (NFR-8.3): the client address has sent 10 requests to this operation
+         *     in the current minute. Each of register, login, resend verification, password reset
+         *     request and password reset confirm counts on its own. The address is the direct peer,
+         *     or the `X-Forwarded-For` address the trusted proxies (`TRUSTED_PROXIES`) report.
+         */
+        AddressRateLimited: {
+            headers: {
+                /** @description Seconds until the minute ends. */
+                "Retry-After": number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /**
          * @description `bad_request` with `field`: `body` is empty after trimming, too long (5,000 characters
          *     for a post, 2,000 for a comment) or holds a control character other than a line
          *     break or a tab; or `link.type` or `link.id` is not valid, or names a publication the
@@ -9170,6 +9186,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["AddressRateLimited"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -9237,6 +9254,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["AddressRateLimited"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -9269,6 +9287,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["AddressRateLimited"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -9317,6 +9336,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["AddressRateLimited"];
             500: components["responses"]["InternalError"];
         };
     };
@@ -9385,10 +9405,13 @@ export interface operations {
              *     FR-2.7). Every login for it is refused for 15 minutes from the 5th failure, even
              *     with the right password. Failures for an unknown email address count and lock
              *     the same way, so the answer does not reveal whether an account exists.
+             *     Also `rate_limited` when the client address has sent 10 logins in the current
+             *     minute (NFR-8.3), before the account is looked at; `Retry-After` then gives the
+             *     seconds until that minute ends.
              */
             429: {
                 headers: {
-                    /** @description Seconds until the lock ends. */
+                    /** @description Seconds until the lock or the address's minute ends. */
                     "Retry-After"?: number;
                     [name: string]: unknown;
                 };

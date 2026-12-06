@@ -3,7 +3,7 @@
 # nothing else: in production a dedicated compile host with rootless Docker (and gVisor's
 # runsc where it is installed). Build: docker compose --profile compile build compile-worker.
 
-FROM golang:1.26.8 AS build
+FROM golang:1.26.11 AS build
 WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd

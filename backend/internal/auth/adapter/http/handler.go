@@ -59,13 +59,13 @@ const refreshCookiePath = httpserver.BaseURL + "/auth"
 type service interface {
 	Register(ctx context.Context, in usecase.RegisterInput) (usecase.RegisterResult, error)
 	VerifyEmail(ctx context.Context, token string) error
-	ResendVerification(ctx context.Context, email string) error
+	ResendVerification(ctx context.Context, email, from string) error
 	Login(ctx context.Context, in usecase.LoginInput) (usecase.LoginResult, error)
 	CurrentUser(ctx context.Context, id string) (domain.User, error)
 	MessagingRestrictedUntil(ctx context.Context, id string) (*time.Time, error)
 	Refresh(ctx context.Context, token string) (usecase.RefreshResult, error)
 	Logout(ctx context.Context, token string) error
-	RequestPasswordReset(ctx context.Context, email string) error
+	RequestPasswordReset(ctx context.Context, email, from string) error
 	ResetPassword(ctx context.Context, token, newPassword string) error
 	ChangePassword(ctx context.Context, in usecase.ChangePasswordInput) error
 	DeleteAccount(ctx context.Context, in usecase.DeleteAccountInput) error
@@ -159,7 +159,7 @@ func (h *Handler) VerifyEmail(ctx context.Context, req gen.VerifyEmailRequestObj
 // ResendVerification sends a new link. The reply is the same for every well-formed
 // address (FR-1.5).
 func (h *Handler) ResendVerification(ctx context.Context, req gen.ResendVerificationRequestObject) (gen.ResendVerificationResponseObject, error) {
-	err := h.svc.ResendVerification(ctx, req.Body.Email)
+	err := h.svc.ResendVerification(ctx, req.Body.Email, clientAddress(ctx))
 	if e, ok := inputError(err); ok {
 		return gen.ResendVerification400JSONResponse(e), nil
 	}
@@ -169,10 +169,18 @@ func (h *Handler) ResendVerification(ctx context.Context, req gen.ResendVerifica
 	return gen.ResendVerification202Response{}, nil
 }
 
+// clientAddress is the client's address for the NFR-8.4 mail limit, empty when unknown.
+func clientAddress(ctx context.Context) string {
+	if a, ok := httpx.ClientIP(ctx); ok {
+		return a.String()
+	}
+	return ""
+}
+
 // RequestPasswordReset sends a reset link. The reply is the same for every well-formed
 // address (FR-2.4).
 func (h *Handler) RequestPasswordReset(ctx context.Context, req gen.RequestPasswordResetRequestObject) (gen.RequestPasswordResetResponseObject, error) {
-	err := h.svc.RequestPasswordReset(ctx, req.Body.Email)
+	err := h.svc.RequestPasswordReset(ctx, req.Body.Email, clientAddress(ctx))
 	if e, ok := inputError(err); ok {
 		return gen.RequestPasswordReset400JSONResponse(e), nil
 	}

@@ -32,6 +32,10 @@ type Config struct {
 	// TestEmailDomains skip the domain checks and the purge of unverified accounts
 	// (FR-17.9). The API passes none in production.
 	TestEmailDomains []string
+	// Mails, when set, limits the verification and reset emails a new link sends
+	// (NFR-8.4: MailsPerAddress per target address and MailsPerSender per client address
+	// an hour). Without it every request mails.
+	Mails domain.MailCounter
 	// UnverifiedAccountAge is how long after sign-up an account that never verified its
 	// address is deleted (FR-17.4); zero turns the purge off.
 	UnverifiedAccountAge time.Duration

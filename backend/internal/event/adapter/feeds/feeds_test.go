@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -468,12 +467,20 @@ func TestLinks(t *testing.T) {
 	if c := guarded.Check(context.Background(), plain.URL+"/ok"); c.OK || hits.Load() != 0 {
 		t.Fatalf("loopback: %+v after %d requests; want refused", c, hits.Load())
 	}
-	for _, a := range []string{"10.0.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "::1", "fe80::1", "0.0.0.0"} {
-		if publicAddr(netip.MustParseAddr(a)) {
-			t.Errorf("%s counted as public", a)
+	// safehttp's address rules and https's port only (slice 29.3).
+	for _, a := range []string{
+		"10.0.0.1:443", "192.168.1.1:443", "169.254.169.254:443", "100.64.0.1:443", "[::1]:443", "[fe80::1]:443", "0.0.0.0:443",
+		"192.0.2.1:443", "198.51.100.1:443", "203.0.113.1:443", "198.18.0.1:443", "240.0.0.1:443", "255.255.255.255:443",
+		"[2001:db8::1]:443", "[64:ff9b::a00:1]:443", "[2002:a00:1::]:443", "[::ffff:10.0.0.1]:443", "[fd00:ec2::254]:443",
+		"93.184.216.34:80", "93.184.216.34:8443", "93.184.216.34:22",
+	} {
+		if dialAllowed(a) {
+			t.Errorf("%s allowed", a)
 		}
 	}
-	if !publicAddr(netip.MustParseAddr("93.184.216.34")) {
-		t.Error("a public address refused")
+	for _, a := range []string{"93.184.216.34:443", "[2606:2800:220:1:248:1893:25c8:1946]:443"} {
+		if !dialAllowed(a) {
+			t.Errorf("%s refused", a)
+		}
 	}
 }

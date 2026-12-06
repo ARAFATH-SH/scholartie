@@ -23,7 +23,7 @@ COMPILE_IMAGE     ?= researchsphere-compile:dev
 MIGRATIONS_DIR := backend/db/migrations
 
 .DEFAULT_GOAL := help
-.PHONY: help up down logs ps psql check migrate migrate-down migrate-new admin unadmin seed-ui-compare seed-dev sample-data sample-purge sample-venues-purge purge-unverified send-digests venue-sync calibrate-recs eval-recs bench-recs calibrate-venues eval-venues eval-search bench-search eval eval-judge eval-judge-ai eval-judge-score embed-backfill backfill-main-tex purge-compile-output update-disposable-domains api web stop web-clean ai-build ai-up ai-fetch-model ai-logs sync sync-build sync-load compile-image compile-worker bench-compile compile-trace generate check-generated test test-prepare test-db test-go test-integration test-one cover cover-integration test-web test-ai test-sync test-compile test-compile-sandbox lint lint-go lint-web lint-ai lint-sync lint-compile
+.PHONY: help up down logs ps psql check migrate migrate-down migrate-new admin unadmin seed-ui-compare seed-dev sample-data sample-purge sample-venues-purge purge-unverified send-digests venue-sync calibrate-recs eval-recs bench-recs calibrate-venues eval-venues eval-search bench-search eval eval-judge eval-judge-ai eval-judge-score embed-backfill backfill-main-tex purge-compile-output update-disposable-domains api web stop web-clean ai-build ai-up ai-fetch-model ai-logs sync sync-build sync-load compile-image compile-worker bench-compile compile-trace generate check-generated test test-prepare test-db test-go test-integration test-one cover cover-integration test-web test-ai test-sync test-compile test-compile-sandbox lint lint-go lint-web lint-ai lint-sync lint-compile audit audit-go audit-web audit-ai audit-sync audit-compile
 
 help: ## List the available commands
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN {FS = ":.*## "} {printf "  make %-16s %s\n", $$1, $$2}'
@@ -344,3 +344,31 @@ lint-compile: ## Run golangci-lint for the compile worker
 
 lint-sync: ## Run ESLint and the TypeScript type check for the sync server
 	cd sync && npm run lint && npm run typecheck
+
+# Vulnerability scans (slice 29.3, CI runs each in its folder's job): the Go standard library
+# and modules that the code reaches (govulncheck), the production npm packages (high and
+# critical fail) and the AI service's locked packages, the model's included (pip-audit; the
+# CPU torch build is looked up as the PyPI release of the same version). The tools are pinned
+# and run without being installed.
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.10.0
+PIP_AUDIT := pip-audit==2.10.1
+
+audit: audit-go audit-web audit-ai audit-sync audit-compile ## Run every vulnerability scan (Go, npm, pip)
+
+audit-go: ## Scan the backend with govulncheck
+	cd backend && go run $(GOVULNCHECK) ./...
+
+audit-compile: ## Scan the compile worker with govulncheck
+	cd compile && go run $(GOVULNCHECK) ./...
+
+audit-web: ## Scan the frontend's production npm packages (high and critical fail)
+	cd frontend && npm audit --omit=dev --audit-level=high
+
+audit-sync: ## Scan the sync server's production npm packages (high and critical fail)
+	cd sync && npm audit --omit=dev --audit-level=high
+
+audit-ai: ## Scan the AI service's locked packages, the model's included, with pip-audit
+	@req=$$(mktemp) && trap 'rm -f "$$req"' EXIT && \
+	cd ai && uv export --locked --no-dev --extra model --no-emit-project --no-hashes --format requirements-txt \
+		| sed 's/+cpu//' > "$$req" && \
+	uvx --from $(PIP_AUDIT) pip-audit -r "$$req" --no-deps --disable-pip --progress-spinner off

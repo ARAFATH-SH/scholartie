@@ -3,7 +3,7 @@
 // the same time while a viewer watches; every text must end up the same, the viewer must not
 // be able to type, everyone sees the others' cursors and who is editing, and the sync server
 // stores the result. It also measures how long one editor's keystroke takes to appear for the
-// others (NFR-2: under 1 second).
+// others (NFR-2: under 1 second). Any Content-Security-Policy violation fails it.
 //
 //   make up && make migrate && make seed-dev
 //   make api && make sync && make web      (in their own terminals)
@@ -21,6 +21,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
+
+import { watchCsp } from "./csp-watch.mjs";
 
 const frontendDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const baseUrl = (process.env.E2E_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
@@ -83,12 +85,16 @@ async function main() {
   const executablePath = process.env.E2E_CHROME;
   const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
   const people = [];
+  // Content-Security-Policy violations of every browser (slice 29.3): the sync server's
+  // WebSocket must be allowed.
+  const cspProblems = [];
   let owner;
   let projectId;
   let title;
   try {
     for (const email of [...editors, viewerEmail]) {
       const context = await browser.newContext();
+      await watchCsp(context, cspProblems, email);
       const login = await api(context, "POST", "/auth/login", { email, password });
       assert.equal(login.status, 200, `sign-in as ${email}: HTTP ${login.status} (run make seed-dev)`);
       const me = await api(context, "GET", "/auth/me");
@@ -194,6 +200,7 @@ async function main() {
     await owner.page.getByRole("banner").getByRole("status").getByText("Saved", { exact: true }).waitFor({ timeout: 10_000 });
     step("the server stored the same text, and the bar says Saved");
     assert.deepEqual(problems, [], "page errors");
+    assert.deepEqual(cspProblems, [], "Content-Security-Policy violations");
     console.log("e2e live editing: all checks passed");
   } finally {
     if (projectId && owner) {

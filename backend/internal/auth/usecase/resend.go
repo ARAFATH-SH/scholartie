@@ -12,8 +12,10 @@ import (
 // unverified account, and makes the older unused links stop working (FR-1.5). So that
 // the reply never shows whether an address is registered, it returns nil for unknown
 // and verified addresses and when anything fails; failures are logged. Only a
-// malformed address gives ErrInvalidEmail.
-func (s *Service) ResendVerification(ctx context.Context, email string) error {
+// malformed address gives ErrInvalidEmail. from is the client's address, empty when
+// unknown: over a NFR-8.4 limit no link is made or sent, older links keep working, and the
+// reply is the same.
+func (s *Service) ResendVerification(ctx context.Context, email, from string) error {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return err
@@ -28,6 +30,9 @@ func (s *Service) ResendVerification(ctx context.Context, email string) error {
 		return nil
 	}
 	if user.Verified() {
+		return nil
+	}
+	if !s.mayMail(ctx, "verification", user.Email, from) {
 		return nil
 	}
 

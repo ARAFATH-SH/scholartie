@@ -6013,6 +6013,9 @@ type WarningId = string
 // AccountSuspendedOrForbidden The shape of every error response (SRS 5.3).
 type AccountSuspendedOrForbidden = Error
 
+// AddressRateLimited The shape of every error response (SRS 5.3).
+type AddressRateLimited = Error
+
 // AssistantForbidden The shape of every error response (SRS 5.3).
 type AssistantForbidden = Error
 
@@ -14904,6 +14907,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 type AccountSuspendedOrForbiddenJSONResponse Error
 
+type AddressRateLimitedResponseHeaders struct {
+	RetryAfter int
+}
+type AddressRateLimitedJSONResponse struct {
+	Body Error
+
+	Headers AddressRateLimitedResponseHeaders
+}
+
 type AssistantForbiddenJSONResponse Error
 
 type AssistantLimitReachedResponseHeaders struct {
@@ -18363,6 +18375,21 @@ func (response ConfirmPasswordReset403JSONResponse) VisitConfirmPasswordResetRes
 	return err
 }
 
+type ConfirmPasswordReset429JSONResponse struct{ AddressRateLimitedJSONResponse }
+
+func (response ConfirmPasswordReset429JSONResponse) VisitConfirmPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ConfirmPasswordReset500JSONResponse struct{ InternalErrorJSONResponse }
 
 func (response ConfirmPasswordReset500JSONResponse) VisitConfirmPasswordResetResponse(w http.ResponseWriter) error {
@@ -18403,6 +18430,21 @@ func (response RequestPasswordReset400JSONResponse) VisitRequestPasswordResetRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestPasswordReset429JSONResponse struct{ AddressRateLimitedJSONResponse }
+
+func (response RequestPasswordReset429JSONResponse) VisitRequestPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -18533,6 +18575,21 @@ func (response RegisterUser409JSONResponse) VisitRegisterUserResponse(w http.Res
 	return err
 }
 
+type RegisterUser429JSONResponse struct{ AddressRateLimitedJSONResponse }
+
+func (response RegisterUser429JSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RegisterUser500JSONResponse struct{ InternalErrorJSONResponse }
 
 func (response RegisterUser500JSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
@@ -18573,6 +18630,21 @@ func (response ResendVerification400JSONResponse) VisitResendVerificationRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendVerification429JSONResponse struct{ AddressRateLimitedJSONResponse }
+
+func (response ResendVerification429JSONResponse) VisitResendVerificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }

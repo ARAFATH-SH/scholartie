@@ -11,6 +11,11 @@
 # the TeX Live sandbox image (cached) and runs the real-sandbox tests and the NFR-3 benchmark
 # nightly, by hand, and on pull requests and pushes that change compile code.
 #
+# Each folder's job also scans for known vulnerabilities (slice 29.3, the make audit-* targets):
+# govulncheck in backend and compile, npm audit of production packages (high and critical
+# fail) in frontend and sync, pip-audit of the AI service's lock, the model's included. A new
+# advisory fails the next run of that job even if the change did not touch the package.
+#
 # A change that touches only docs/**, design/** or Markdown files (never docs/openapi.yaml,
 # never testdata) skips every job but detect. The jobs then show as skipped, which branch
 # protection counts as passing; a workflow-level paths-ignore would leave required checks
@@ -148,6 +153,18 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
+      # go.mod's toolchain line names the Go release with the standard library's security
+      # fixes (slice 29.3); setup-go must have installed exactly that one.
+      - name: Go version
+        run: |
+          want="go$(sed -n 's/^toolchain go//p' go.mod)"
+          got="$(go env GOVERSION)"
+          echo "go.mod asks for $want; building with $got"
+          if [[ "$got" != "$want" ]]; then
+            echo "::error::Building with $got, but go.mod's toolchain line asks for $want."
+            exit 1
+          fi
+
       # oapi-codegen is pinned by the tool directive in go.mod.
       - name: Check generated code is up to date
         run: |
@@ -167,6 +184,12 @@ jobs:
 
       - name: Build
         run: go build ./...
+
+      # Known vulnerabilities the code can reach, in the standard library and the modules
+      # (govulncheck, pinned in the Makefile; its module comes from the Go cache).
+      - name: Vulnerability scan
+        working-directory: .
+        run: make audit-go
 
       # NFR-11.2: the unit tests, with coverage of the business logic (the usecase and domain
       # packages of internal/, docs/hardening-audit.md section 2); fails under 70%. The table
@@ -211,6 +234,11 @@ jobs:
 
       - name: Install
         run: npm ci
+
+      # Known vulnerabilities in the production packages; high and critical fail.
+      - name: Vulnerability scan
+        working-directory: .
+        run: make audit-web
 
       - name: Check generated API types are up to date
         run: |
@@ -277,6 +305,12 @@ jobs:
       - name: Install
         run: uv sync --locked
 
+      # Known vulnerabilities in the locked packages, the model's included (pip-audit through
+      # uvx, kept in the uv cache).
+      - name: Vulnerability scan
+        working-directory: .
+        run: make audit-ai
+
       - name: Lint
         run: |
           uv run ruff check .
@@ -318,6 +352,11 @@ jobs:
       - name: Install
         run: npm ci
 
+      # Known vulnerabilities in the production packages; high and critical fail.
+      - name: Vulnerability scan
+        working-directory: .
+        run: make audit-sync
+
       - name: Lint
         run: npm run lint
 
@@ -342,7 +381,20 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: compile/go.mod
-          cache: false  # no dependencies: standard library only
+          # Standard library only; the cache keeps govulncheck's module.
+          cache-dependency-path: compile/go.mod
+
+      # go.mod's toolchain line names the Go release with the standard library's security
+      # fixes (slice 29.3); setup-go must have installed exactly that one.
+      - name: Go version
+        run: |
+          want="go$(sed -n 's/^toolchain go//p' go.mod)"
+          got="$(go env GOVERSION)"
+          echo "go.mod asks for $want; building with $got"
+          if [[ "$got" != "$want" ]]; then
+            echo "::error::Building with $got, but go.mod's toolchain line asks for $want."
+            exit 1
+          fi
 
       - name: Lint
         uses: golangci/golangci-lint-action@v9
@@ -352,6 +404,10 @@ jobs:
 
       - name: Build
         run: go build ./...
+
+      - name: Vulnerability scan
+        working-directory: .
+        run: make audit-compile
 
       # A fake Docker daemon; the real sandbox is the compile-sandbox job's.
       - name: Test

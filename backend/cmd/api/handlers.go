@@ -455,14 +455,22 @@ var bodyLimits = map[string]int64{
 // other fields. Larger bodies get 413 request_too_large.
 const maxFileJSONBody = 3*projectusecase.MaxTextBytes + multipartOverhead
 
-// limitBody wraps the request body of the routes in bodyLimits in http.MaxBytesReader.
-// It runs after the session and permission checks, so no body is read for a request
-// that is refused.
+// defaultBodyLimit caps the body of every route not in bodyLimits: 1 MiB, far above the
+// largest JSON body such a route takes (a post or message of 5,000 characters, escaped).
+// A larger body fails with http.MaxBytesError, which the generated handlers' error handler
+// answers with 413 request_too_large (docs/openapi.yaml).
+const defaultBodyLimit = 1 << 20
+
+// limitBody wraps every request body in http.MaxBytesReader: the route's cap in bodyLimits,
+// or defaultBodyLimit. It runs after the session and permission checks, so no body is read
+// for a request that is refused.
 func limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if n, ok := bodyLimits[r.Pattern]; ok {
-			r.Body = http.MaxBytesReader(w, r.Body, n)
+		n, ok := bodyLimits[r.Pattern]
+		if !ok {
+			n = defaultBodyLimit
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, n)
 		next.ServeHTTP(w, r)
 	})
 }

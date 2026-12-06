@@ -120,6 +120,7 @@ Run these from the repository root. `make help` prints the current list.
 | `make lint-ai` | Run ruff (lint and format check) for the AI service |
 | `make lint-sync` | Run ESLint and the TypeScript type check for the sync server |
 | `make lint-compile` | Run golangci-lint for the compile worker (`compile/.golangci.yml`) |
+| `make audit` | Run every vulnerability scan (slice 29.3): `audit-go` and `audit-compile` (govulncheck, pinned), `audit-web` and `audit-sync` (`npm audit` of the production packages; high and critical fail), `audit-ai` (pip-audit of `ai/uv.lock` with the model extra). Each runs alone too; CI runs each in its folder's job |
 
 The frontend and sync targets need their packages: run `cd frontend && npm ci` and
 `cd sync && npm ci` once, and again after their `package-lock.json` changes. When a slice adds a command to the Makefile, add it to this
@@ -130,7 +131,9 @@ CI (`.github/workflows/ci.yml`) runs on every pull request to `main` and every p
 `docs/**`, `design/**` or Markdown files (never `docs/openapi.yaml`), every other job shows as
 skipped. Next, in parallel, the fast checks lint and test each of `backend/`, `frontend/`,
 `ai/`, `sync/` and `compile/` once that folder has its manifest (`go.mod`, `package.json`,
-`pyproject.toml`, `package.json`, `go.mod`); the sync job runs its tests against a Redis service container. The
+`pyproject.toml`, `package.json`, `go.mod`); each also runs its folder's vulnerability scan (`make audit-go`,
+`audit-web`, `audit-ai`, `audit-sync`, `audit-compile`), and the Go jobs fail unless they build with
+the `toolchain` release `go.mod` names; the sync job runs its tests against a Redis service container. The
 backend job also fails when the code generated from `docs/openapi.yaml` is not up to date, and runs
 its tests through `make cover`, which fails when business-logic coverage is under 70% (NFR-11.2); the
 table goes to the job summary and the profile to the `coverage-go-unit` artifact. The
@@ -142,6 +145,8 @@ migrations, undo them, check that nothing is left, apply them again, prepare the
 (`make test-prepare`) and run `make test-db` and the Go repository tests through `make cover-integration`, which
 adds the backend job's unit profile and fails when the combined coverage is under 70% (artifact
 `coverage-go-combined`).
+Dependabot (`.github/dependabot.yml`) opens weekly update pull requests for Go, npm, uv, Docker,
+Docker Compose and GitHub Actions, minor and patch grouped per ecosystem, 14 days after a release.
 A separate workflow, `.github/workflows/eval.yml` (`AI evaluation`), runs `make eval` on freshly
 built sample data only when started by hand (about two hours of CPU) and keeps the results JSON as
 an artifact; it adds no status check. The `clamav` job scans the EICAR string with a real clamd only on push to `main`, nightly and
@@ -264,6 +269,12 @@ do not rename them.
   `make web`) opens main.tex of a throwaway project in five Chrome contexts, four editors typing at
   once and a viewer, checks that every text matches, the viewer cannot type and an edit reaches the
   others within 1 s (NFR-2), and deletes the project after, also when a check fails.
+  `cd frontend && npm run e2e:csp` (needs `make seed-dev`, `make api`, `make sync`, and for the PDF
+  step `make compile-worker`; run it against `npm run build && npm start` for the production policy,
+  or `make web`) tours the signed-out, signed-in and administrator pages, the live editor, a figure
+  upload, a post image and a compile with the PDF viewer, and fails on any Content-Security-Policy
+  violation or a page without the nonce policy; `e2e:collab` and `e2e:figures` fail on one too.
+  Every sign-in counts toward the 10 a minute per address (NFR-8.3): wait a minute between runs.
 - **Database version:** the API refuses to start on a database whose migrations are not all
   applied (`requiredSchemaVersion` in `backend/cmd/api/schema.go`; a test keeps it equal to the
   newest file in `backend/db/migrations`, so a new migration raises it).

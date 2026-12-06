@@ -140,6 +140,27 @@ command. Before the release that applies it:
   keeps the records; those projects show "no PDF" until they compile again. Development ran it
   on 2026-11-23 with `before=2026-11-23T21:10:27+06:00` (`docs/decisions.md`).
 
+## Client addresses behind proxies (slice 29.3)
+
+The per-address limits (NFR-8.3: 10 requests a minute on register, login, password reset and
+resend verification; NFR-8.4: verification and reset emails per sender) need the client's
+real address. Set `TRUSTED_PROXIES` on the API to the networks of the proxies you run in front
+of it, and only those:
+
+- The Next.js server forwards `/api/v1` but adds no `X-Forwarded-For` and passes on a header
+  the client sent unchanged. Listing it alone would let any client choose its address.
+- So put a reverse proxy (the one that ends TLS, NFR-5) in front of the web server that
+  **appends** the client's address (nginx: `proxy_set_header X-Forwarded-For
+  $proxy_add_x_forwarded_for;`, Caddy does it by default), and list both that proxy and the
+  Next.js server. The API takes the right-most address that is not a listed proxy.
+- With `TRUSTED_PROXIES` empty, every request through the web server counts as the web
+  server's address: all users then share one limit of 10 a minute. Do not deploy that way.
+
+Also set on the web server: `APP_BASE_URL` (https adds HSTS and `upgrade-insecure-requests` to
+the pages) and `STORAGE_ORIGIN`, the scheme, host and port of the presigned storage URLs (the
+API's `S3_ENDPOINT`), which the pages' Content-Security-Policy allows for images and uploads.
+Without it the policy allows only `http://127.0.0.1:9000` and figures and photos do not load.
+
 ## Adding a step
 
 A slice that needs a one-off step after its migration adds a row here, a `make` target that

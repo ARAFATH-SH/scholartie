@@ -2,7 +2,7 @@
 // against the running dev servers: the workspace page, the API's start and complete calls, the
 // presigned POST straight to MinIO (CORS included), the malware scan and the lossless EXIF
 // removal. It uploads a JPEG whose name has spaces, the same JPEG again (it must get "-2") and
-// a PDF, then deletes what it uploaded.
+// a PDF, then deletes what it uploaded. Any Content-Security-Policy violation fails it.
 //
 //   make up && make migrate && make api && make web      (in their own terminals)
 //   cd frontend && E2E_EMAIL=... E2E_PASSWORD=... npm run e2e:figures
@@ -19,6 +19,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
+
+import { watchCsp } from "./csp-watch.mjs";
 
 const frontendDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const baseUrl = (process.env.E2E_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
@@ -63,6 +65,8 @@ async function main() {
   const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
   const context = await browser.newContext();
   const problems = [];
+  // The presigned POST goes to storage: the page policy must allow it (slice 29.3).
+  await watchCsp(context, problems);
   let projectId;
   try {
     const login = await api(context, "POST", "/auth/login", { email, password });
