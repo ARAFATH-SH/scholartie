@@ -23,7 +23,7 @@ COMPILE_IMAGE     ?= researchsphere-compile:dev
 MIGRATIONS_DIR := backend/db/migrations
 
 .DEFAULT_GOAL := help
-.PHONY: help up down logs ps psql check migrate migrate-down migrate-new admin unadmin seed-ui-compare seed-dev sample-data sample-purge sample-venues-purge purge-unverified send-digests venue-sync calibrate-recs eval-recs bench-recs calibrate-venues eval-venues eval-search bench-search embed-backfill backfill-main-tex purge-compile-output update-disposable-domains api web stop web-clean ai-build ai-up ai-fetch-model ai-logs sync sync-build sync-load compile-image compile-worker bench-compile compile-trace generate check-generated test test-prepare test-db test-go test-integration test-one test-web test-ai test-sync test-compile test-compile-sandbox lint lint-go lint-web lint-ai lint-sync lint-compile
+.PHONY: help up down logs ps psql check migrate migrate-down migrate-new admin unadmin seed-ui-compare seed-dev sample-data sample-purge sample-venues-purge purge-unverified send-digests venue-sync calibrate-recs eval-recs bench-recs calibrate-venues eval-venues eval-search bench-search eval eval-judge eval-judge-ai eval-judge-score embed-backfill backfill-main-tex purge-compile-output update-disposable-domains api web stop web-clean ai-build ai-up ai-fetch-model ai-logs sync sync-build sync-load compile-image compile-worker bench-compile compile-trace generate check-generated test test-prepare test-db test-go test-integration test-one test-web test-ai test-sync test-compile test-compile-sandbox lint lint-go lint-web lint-ai lint-sync lint-compile
 
 help: ## List the available commands
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN {FS = ":.*## "} {printf "  make %-16s %s\n", $$1, $$2}'
@@ -143,6 +143,36 @@ eval-search: ## Measure AI-5.2: hybrid vs keyword researcher search precision@10
 
 bench-search: ## Measure NFR-1: hybrid researcher search p50, p95, max with a cold and a cached query vector (needs the AI service)
 	@cd backend && go run ./cmd/recseval bench-search
+
+# make eval (slice 28) runs every measurement above but the calibrations, in a fixed order
+# with fixed seeds, after a preflight check of the sample data: NFR-3 first when the compile
+# image exists, then the test database's sample venues, then recseval all. It writes
+# docs/evaluation/results-<date>.json and the generated blocks of docs/evaluation.md, and
+# fails when a target is missed or a quality metric falls more than tolerance (default 0.02)
+# below docs/evaluation/baseline.json; baseline=1 keeps the run as the new baseline. It
+# empties the test database's venues: do not run it while make test runs.
+eval: test-prepare ## Run every AI evaluation and benchmark (NFR-6, AI-5.2, NFR-1, NFR-3 when the compile image exists), print one summary, write docs/evaluation; fails on a missed target or a drop below the baseline: make eval [tolerance=0.02] [baseline=1]
+	@cd backend && go run ./cmd/recseval preflight
+	@set -o pipefail; compile=(-compile-status "no image"); \
+	if docker image inspect "$(COMPILE_IMAGE)" >/dev/null 2>&1; then \
+		result=$$(mktemp); trap 'rm -f "$$result"' EXIT; \
+		echo "=== NFR-3: 10-page compile in the sandbox (make bench-compile) ==="; \
+		if (cd compile && go run ./cmd/bench -runs 5 -image "$(COMPILE_IMAGE)" -json "$$result"); then compile=(-compile-result "$$result"); \
+		else compile=(-compile-status failed); fi; \
+	else echo "NFR-3 skipped: no compile image $(COMPILE_IMAGE) (make compile-image)"; fi; \
+	dirty=(); if [ -n "$$(git status --porcelain)" ]; then dirty=(-dirty); fi; \
+	cd backend && go run ./cmd/seedsample -test-venues && \
+	go run ./cmd/recseval -results-dir ../docs/evaluation -write ../docs/evaluation.md -judgements ../docs/evaluation/judgements.csv \
+		-commit "$$(git rev-parse HEAD)" "$${dirty[@]}" -tolerance "$(or $(tolerance),0.02)" $(if $(filter 1 true yes,$(baseline)),-baseline) "$${compile[@]}" all
+
+eval-judge: ## Export a blank human judgement sheet (docs/evaluation/judgements.csv) from the hand-written queries and projects against the dev data; fictional accounts only; force=1 replaces a judged sheet
+	@cd backend && go run ./cmd/recseval -out ../docs/evaluation/judgements.csv -commit "$$(git rev-parse HEAD)" $(if $(filter 1 true yes,$(force)),-force) judge-export
+
+eval-judge-ai: ## Optional AI judge: fill the sheet's ai_relevant column with the assistant's model (one call per list, temperature 0, EVAL_JUDGE_DAILY_LIMIT a day), never relevant; sample=50 first marks whole lists for a person to judge (seed 17); dry_one=1 judges only q01 and prints it; force=1 redraws or re-judges
+	@cd backend && go run ./cmd/recseval -judgements ../docs/evaluation/judgements.csv $(if $(sample),-sample "$(sample)") $(if $(filter 1 true yes,$(force)),-force) $(if $(filter 1 true yes,$(dry_one)),-dry-one) judge-ai
+
+eval-judge-score: ## Report the judged search P@10 and venue P@5, human and AI apart, and Cohen's kappa between them; writes the judged block of docs/evaluation.md
+	@cd backend && go run ./cmd/recseval -judgements ../docs/evaluation/judgements.csv -write ../docs/evaluation.md -results-dir ../docs/evaluation judge-score
 
 backfill-main-tex: ## Give the starting main.tex to every project without files (FR-10.4); once after migration 000035, idempotent
 	cd backend && go run ./cmd/backfillmaintex

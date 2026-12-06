@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
-	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -76,7 +75,7 @@ type scoreGroups map[string][]int
 // ranks (rankSamplesSQL). It reports two relevance rules: the NFR-6 one, same main cluster,
 // and a looser one, a shared research cluster (related: main or second). It also reports the
 // score distribution of top-10 items and of random pairs, per group. Nothing is fitted here.
-func evaluate(ctx context.Context, pool *pgxpool.Pool, s samples, scores recommendationusecase.ScoreMap, seed uint64, out io.Writer) error {
+func evaluate(ctx context.Context, pool *pgxpool.Pool, s samples, scores recommendationusecase.ScoreMap, seed uint64, out io.Writer) (PeopleQuality, error) {
 	test := s.ids("test")
 	fmt.Fprintf(out, "Evaluating %d test queries against %d candidates, k = %d (score map fitted for %s).\n",
 		len(test), len(s.all)-1, evalK, scores.Model)
@@ -88,7 +87,7 @@ func evaluate(ctx context.Context, pool *pgxpool.Pool, s samples, scores recomme
 	for i, q := range test {
 		top, err := rankSamples(ctx, pool, q.id, evalK, "")
 		if err != nil {
-			return err
+			return PeopleQuality{}, err
 		}
 		mainHits, relHits := 0, 0
 		for _, n := range top {
@@ -128,7 +127,7 @@ func evaluate(ctx context.Context, pool *pgxpool.Pool, s samples, scores recomme
 		}
 		cs, err := cosines(ctx, pool, q.id, others)
 		if err != nil {
-			return err
+			return PeopleQuality{}, err
 		}
 		for _, id := range others {
 			key := "random other"
@@ -162,28 +161,18 @@ func evaluate(ctx context.Context, pool *pgxpool.Pool, s samples, scores recomme
 		misses, len(test)*evalK, relatedMisses, share)
 
 	fmt.Fprintf(out, "| Score of | Pairs | Mean | p10 | p25 | p50 | p75 | p90 |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")
+	res := PeopleQuality{Queries: len(test), Candidates: len(s.all) - 1, Same: mainRes.rule(), Related: relRes.rule(),
+		Misses: misses, RelatedMisses: relatedMisses}
 	for _, g := range []string{"random same", "random other", "top10 same", "top10 other", "top10 other, related", "top10 other, unrelated"} {
-		fmt.Fprintln(out, scoreRow(g, groups[g]))
+		st := scoreStatsOf(g, groups[g])
+		res.Scores = append(res.Scores, st)
+		fmt.Fprintln(out, st.row())
 	}
-	return nil
+	return res, nil
 }
 
 // scoreRow is one line of the score distribution table: the count, the mean and the
 // nearest-rank percentiles of the scores.
 func scoreRow(name string, scores []int) string {
-	if len(scores) == 0 {
-		return fmt.Sprintf("| %s | 0 | | | | | | |", name)
-	}
-	sorted := slices.Clone(scores)
-	slices.Sort(sorted)
-	sum := 0
-	for _, v := range sorted {
-		sum += v
-	}
-	pct := func(p int) int {
-		i := (p*len(sorted)+99)/100 - 1
-		return sorted[min(max(i, 0), len(sorted)-1)]
-	}
-	return fmt.Sprintf("| %s | %d | %.1f | %d | %d | %d | %d | %d |", name, len(sorted),
-		float64(sum)/float64(len(sorted)), pct(10), pct(25), pct(50), pct(75), pct(90))
+	return scoreStatsOf(name, scores).row()
 }

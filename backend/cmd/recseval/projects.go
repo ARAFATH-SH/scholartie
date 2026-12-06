@@ -383,7 +383,7 @@ func projectScoreMapFromEnv(getenv func(string) string) (recommendationusecase.S
 //
 // Beside it, the looser rule: the project's cluster is the profile's main or second cluster.
 // Nothing is fitted here.
-func evaluateProjects(ctx context.Context, pool *pgxpool.Pool, s samples, ps projectSamples, scores recommendationusecase.ScoreMap, seed uint64, out io.Writer) error {
+func evaluateProjects(ctx context.Context, pool *pgxpool.Pool, s samples, ps projectSamples, scores recommendationusecase.ScoreMap, seed uint64, out io.Writer) (ProjectQuality, error) {
 	open := ps.openCount()
 	inCluster := func(p sample, cluster string) bool { return p.cluster == cluster }
 	inEither := func(p sample, cluster string) bool { return p.cluster == cluster || p.second == cluster }
@@ -399,7 +399,7 @@ func evaluateProjects(ctx context.Context, pool *pgxpool.Pool, s samples, ps pro
 	for _, q := range test {
 		top, err := rankWith(ctx, pool, rankProjectsSQL, q.id, evalK, "")
 		if err != nil {
-			return err
+			return ProjectQuality{}, err
 		}
 		mainHits, relHits := 0, 0
 		for _, n := range top {
@@ -426,7 +426,7 @@ func evaluateProjects(ctx context.Context, pool *pgxpool.Pool, s samples, ps pro
 		}
 		cs, err := profileProjectCosines(ctx, pool, q.id, others, false)
 		if err != nil {
-			return err
+			return ProjectQuality{}, err
 		}
 		for _, id := range others {
 			key := "profile->project random other"
@@ -446,7 +446,7 @@ func evaluateProjects(ctx context.Context, pool *pgxpool.Pool, s samples, ps pro
 	for _, q := range testProjects {
 		top, err := rankWith(ctx, pool, rankResearchersSQL, q.id, evalK, "")
 		if err != nil {
-			return err
+			return ProjectQuality{}, err
 		}
 		mainHits, relHits := 0, 0
 		for _, n := range top {
@@ -493,11 +493,15 @@ func evaluateProjects(ctx context.Context, pool *pgxpool.Pool, s samples, ps pro
 		fmt.Fprintf(out, "\nQueries without a relevant candidate, left out: %d.\n", n)
 	}
 	fmt.Fprintf(out, "\n| Score of | Pairs | Mean | p10 | p25 | p50 | p75 | p90 |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")
+	res := ProjectQuality{OpenProjects: len(openProjects(ps)), ToProjectSame: toMain.rule(), ToProjectRelated: toRel.rule(),
+		ToProfileSame: fromMain.rule(), ToProfileRelated: fromRel.rule()}
 	for _, g := range []string{"profile->project random same", "profile->project random other", "profile->project top10 same",
 		"profile->project top10 other", "project->profile top10 same", "project->profile top10 other"} {
-		fmt.Fprintln(out, scoreRow(g, groups[g]))
+		st := scoreStatsOf(g, groups[g])
+		res.Scores = append(res.Scores, st)
+		fmt.Fprintln(out, st.row())
 	}
-	return nil
+	return res, nil
 }
 
 func openProjects(ps projectSamples) []sampleProject {

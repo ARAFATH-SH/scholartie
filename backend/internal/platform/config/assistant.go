@@ -39,6 +39,17 @@ type Assistant struct {
 	DraftInputTokens int
 }
 
+// LoadAssistant reads only the ASSISTANT_* settings (and APP_ENV, for the https rule), for a
+// command that needs the language model and nothing else (cmd/recseval judge-ai).
+func LoadAssistant(getenv func(string) string) (Assistant, error) {
+	var cfg Config
+	production := strings.EqualFold(strings.TrimSpace(getenv("APP_ENV")), EnvProduction)
+	if errs := loadAssistant(&cfg, getenv, production); len(errs) > 0 {
+		return Assistant{}, errors.Join(errs...)
+	}
+	return cfg.Assistant, nil
+}
+
 // loadAssistant reads the ASSISTANT_* settings. The key is never repeated in an error, nor
 // the base URL (it could hold credentials).
 func loadAssistant(cfg *Config, getenv func(string) string, production bool) []error {

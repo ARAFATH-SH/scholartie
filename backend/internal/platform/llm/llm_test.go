@@ -206,3 +206,63 @@ func contextWithTimeout(t *testing.T, d time.Duration) (context.Context, context
 	t.Helper()
 	return context.WithTimeout(t.Context(), d)
 }
+
+// A refused call keeps the provider's code, message and wait for the caller, but Error()
+// never repeats them; the usage, reasoning fields and MaxAttempts work.
+func TestProviderErrorAndExtras(t *testing.T) {
+	var calls atomic.Int32
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		b, _ := io.ReadAll(r.Body)
+		got = nil
+		_ = json.Unmarshal(b, &got)
+		switch {
+		case strings.Contains(string(b), "bad"):
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"message":"`+strings.Repeat("x", 400)+`","type":"invalid_request_error","code":"json_validate_failed","failed_generation":"the answer"}}`)
+		case strings.Contains(string(b), "slow"):
+			w.Header().Set("X-Ratelimit-Reset-Tokens", "7.66s")
+			w.Header().Set("X-Ratelimit-Reset-Requests", "2s")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":{"message":"Rate limit reached","type":"tokens","code":null}}`)
+		case strings.Contains(string(b), "after"):
+			w.Header().Set("Retry-After", "3")
+			w.WriteHeader(http.StatusTooManyRequests)
+		default:
+			_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}],"usage":{"prompt_tokens":5,"completion_tokens":7,"total_tokens":12}}`)
+		}
+	}))
+	defer srv.Close()
+	c := client(srv.URL, func(c *Config) { c.MaxAttempts = 1 })
+
+	_, err := c.Complete(t.Context(), Request{System: "s", User: "bad"})
+	var e *Error
+	if !errors.As(err, &e) || e.Status != 400 || e.Code != "json_validate_failed" || len([]rune(e.Message)) != maxProviderMessage+1 {
+		t.Fatalf("400: %+v", e)
+	}
+	if strings.Contains(err.Error(), "xxx") || strings.Contains(err.Error(), "json_validate_failed") || strings.Contains(e.Message, "the answer") {
+		t.Errorf("Error() or Message repeats the provider's text or the answer: %q", err.Error())
+	}
+
+	calls.Store(0)
+	_, err = c.Complete(t.Context(), Request{System: "s", User: "slow"})
+	if !errors.As(err, &e) || e.Status != 429 || e.RetryAfter != 7660*time.Millisecond || e.Code != "tokens" || calls.Load() != 1 {
+		t.Errorf("429 with Groq headers: %+v after %d calls", e, calls.Load())
+	}
+	_, err = c.Complete(t.Context(), Request{System: "s", User: "after"})
+	if !errors.As(err, &e) || e.RetryAfter != 3*time.Second {
+		t.Errorf("Retry-After: %+v", e)
+	}
+
+	answer, usage, err := c.CompleteUsage(t.Context(), Request{System: "s", User: "u", ReasoningEffort: "low", HideReasoning: true})
+	if err != nil || answer != "ok" || usage != (Usage{PromptTokens: 5, CompletionTokens: 7, TotalTokens: 12}) {
+		t.Errorf("usage: %q %+v %v", answer, usage, err)
+	}
+	if got["reasoning_effort"] != "low" || got["include_reasoning"] != false {
+		t.Errorf("reasoning fields = %v %v", got["reasoning_effort"], got["include_reasoning"])
+	}
+	if _, err := c.Complete(t.Context(), Request{System: "s", User: "u"}); err != nil || got["reasoning_effort"] != nil || got["include_reasoning"] != nil {
+		t.Errorf("reasoning fields sent without being asked: %v", got)
+	}
+}

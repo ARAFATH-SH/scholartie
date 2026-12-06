@@ -1,0 +1,673 @@
+{
+  "schema": 1,
+  "run_at": "2026-12-03T12:12:58Z",
+  "commit": "bf9f7c1e0cda449ee793c6ac2b91a2d6f4171647",
+  "dirty": true,
+  "model": "intfloat/multilingual-e5-base@d128750597153bb5987e10b1c3493a34e5a4502a",
+  "seeds": {
+    "data": 16,
+    "draws": 17
+  },
+  "dataset": {
+    "profiles": 10000,
+    "profiles_tuning": 8012,
+    "profiles_test": 1988,
+    "clusters": 20,
+    "projects_tuning": 778,
+    "projects_test": 222,
+    "test_projects_with_abstract": 107,
+    "sample_venues": 200,
+    "live_sample_venues": 161,
+    "search_queries": 40
+  },
+  "score_maps": {
+    "people": {
+      "slope": 78.7208,
+      "intercept": -70.2827
+    },
+    "project": {
+      "slope": 87.6849,
+      "intercept": -74.5228
+    },
+    "venue": {
+      "slope": 87.6849,
+      "intercept": -74.5228
+    }
+  },
+  "people": {
+    "queries": 1988,
+    "candidates": 9999,
+    "same_main_cluster": {
+      "queries": 1988,
+      "mean_relevant": 500.23943661971833,
+      "recall_at_10_capped": 0.95774647887324,
+      "precision_at_10": 0.95774647887324,
+      "recall_at_10_standard": 0.019184405217445077
+    },
+    "shared_cluster": {
+      "queries": 1988,
+      "mean_relevant": 846.989939637827,
+      "recall_at_10_capped": 0.98672032193159,
+      "precision_at_10": 0.98672032193159,
+      "recall_at_10_standard": 0.012865866676267402
+    },
+    "misses": 840,
+    "related_misses": 576,
+    "scores": [
+      {
+        "name": "random same",
+        "pairs": 19841,
+        "mean": 52.7730457134217,
+        "p10": 2,
+        "p25": 13,
+        "p50": 58,
+        "p75": 90,
+        "p90": 97
+      },
+      {
+        "name": "random other",
+        "pairs": 377759,
+        "mean": 3.3567459676672162,
+        "p10": 0,
+        "p25": 0,
+        "p50": 1,
+        "p75": 3,
+        "p90": 9
+      },
+      {
+        "name": "top10 same",
+        "pairs": 19040,
+        "mean": 97.39600840336135,
+        "p10": 94,
+        "p25": 97,
+        "p50": 99,
+        "p75": 99,
+        "p90": 100
+      },
+      {
+        "name": "top10 other",
+        "pairs": 840,
+        "mean": 92.05714285714286,
+        "p10": 83,
+        "p25": 90,
+        "p50": 95,
+        "p75": 98,
+        "p90": 99
+      },
+      {
+        "name": "top10 other, related",
+        "pairs": 576,
+        "mean": 95.35416666666667,
+        "p10": 90,
+        "p25": 94,
+        "p50": 97,
+        "p75": 98,
+        "p90": 99
+      },
+      {
+        "name": "top10 other, unrelated",
+        "pairs": 264,
+        "mean": 84.86363636363636,
+        "p10": 63,
+        "p25": 81,
+        "p50": 89,
+        "p75": 95,
+        "p90": 97
+      }
+    ]
+  },
+  "projects": {
+    "open_projects": 836,
+    "profile_to_project_same": {
+      "queries": 1988,
+      "mean_relevant": 41.66398390342052,
+      "recall_at_10_capped": 0.9546277665995984,
+      "precision_at_10": 0.9546277665995984,
+      "recall_at_10_standard": 0.2339692188366012
+    },
+    "profile_to_project_related": {
+      "queries": 1988,
+      "mean_relevant": 54.51458752515091,
+      "recall_at_10_capped": 0.988531187122737,
+      "precision_at_10": 0.988531187122737,
+      "recall_at_10_standard": 0.20457370348070567
+    },
+    "project_to_profile_same": {
+      "queries": 222,
+      "mean_relevant": 501.64864864864865,
+      "recall_at_10_capped": 0.9995495495495496,
+      "precision_at_10": 0.9995495495495496,
+      "recall_at_10_standard": 0.019960180356058524
+    },
+    "project_to_profile_related": {
+      "queries": 222,
+      "mean_relevant": 652.5540540540541,
+      "recall_at_10_capped": 0.9995495495495496,
+      "precision_at_10": 0.9995495495495496,
+      "recall_at_10_standard": 0.01534086082250291
+    },
+    "scores": [
+      {
+        "name": "profile-\u003eproject random same",
+        "pairs": 4888,
+        "mean": 68.65159574468085,
+        "p10": 11,
+        "p25": 43,
+        "p50": 84,
+        "p75": 97,
+        "p90": 99
+      },
+      {
+        "name": "profile-\u003eproject random other",
+        "pairs": 94512,
+        "mean": 4.393516167259184,
+        "p10": 0,
+        "p25": 0,
+        "p50": 1,
+        "p75": 4,
+        "p90": 11
+      },
+      {
+        "name": "profile-\u003eproject top10 same",
+        "pairs": 18978,
+        "mean": 88.56312572452313,
+        "p10": 56,
+        "p25": 92,
+        "p50": 98,
+        "p75": 100,
+        "p90": 100
+      },
+      {
+        "name": "profile-\u003eproject top10 other",
+        "pairs": 902,
+        "mean": 73.87583148558758,
+        "p10": 10,
+        "p25": 64,
+        "p50": 89,
+        "p75": 96,
+        "p90": 99
+      },
+      {
+        "name": "project-\u003eprofile top10 same",
+        "pairs": 2219,
+        "mean": 99.7607030193781,
+        "p10": 99,
+        "p25": 100,
+        "p50": 100,
+        "p75": 100,
+        "p90": 100
+      },
+      {
+        "name": "project-\u003eprofile top10 other",
+        "pairs": 1,
+        "mean": 100,
+        "p10": 100,
+        "p25": 100,
+        "p50": 100,
+        "p75": 100,
+        "p90": 100
+      }
+    ]
+  },
+  "search": {
+    "candidates": 1988,
+    "per_query": [
+      {
+        "cluster": "medical_imaging",
+        "lang": "en",
+        "text": "software that spots disease in pictures taken inside the body",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "medical_imaging",
+        "lang": "bn",
+        "text": "শরীরের ভেতরের ছবি দেখে অসুখ ধরতে পারে এমন যন্ত্র",
+        "hybrid": 0.9,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.9
+      },
+      {
+        "cluster": "explainable_ai",
+        "lang": "en",
+        "text": "why did the program choose that, told plainly to ordinary folks",
+        "hybrid": 0.9,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.9
+      },
+      {
+        "cluster": "explainable_ai",
+        "lang": "bn",
+        "text": "যন্ত্র কেন এমন রায় দিল সেটা সহজে বুঝিয়ে বলা",
+        "hybrid": 0.9,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.9
+      },
+      {
+        "cluster": "bangla_nlp",
+        "lang": "en",
+        "text": "getting software to grasp everyday talk and essays in our mother tongue",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "bangla_nlp",
+        "lang": "bn",
+        "text": "কম্পিউটারকে মাতৃভাষায় বই পড়তে ও বুঝতে শেখানো",
+        "hybrid": 0.8,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.8
+      },
+      {
+        "cluster": "climate_modelling",
+        "lang": "en",
+        "text": "how hot and wet summers get in coming decades",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "climate_modelling",
+        "lang": "bn",
+        "text": "আগামী দশকগুলোতে গরম আর বর্ষা কেমন বদলাবে",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "public_health_epidemiology",
+        "lang": "en",
+        "text": "tracking how sickness spreads among villages and towns",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "public_health_epidemiology",
+        "lang": "bn",
+        "text": "পাড়া মহল্লায় ছোঁয়াচে অসুখ কীভাবে ছড়ায়",
+        "hybrid": 0.5,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.5
+      },
+      {
+        "cluster": "materials_science",
+        "lang": "en",
+        "text": "inventing stronger lighter substances at atomic scale",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "materials_science",
+        "lang": "bn",
+        "text": "পরমাণু স্তরে মজবুত হালকা বস্তু বানানো",
+        "hybrid": 0.9,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.9
+      },
+      {
+        "cluster": "robotics",
+        "lang": "en",
+        "text": "machines that walk, grab objects and move around by themselves",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "robotics",
+        "lang": "bn",
+        "text": "নিজে নিজে চলাফেরা করা যান্ত্রিক মানুষ বানানো",
+        "hybrid": 0.7,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.7
+      },
+      {
+        "cluster": "agri_remote_sensing",
+        "lang": "en",
+        "text": "watching paddies from orbit to guess how much grain grows",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "agri_remote_sensing",
+        "lang": "bn",
+        "text": "মহাকাশ থেকে তোলা ছবিতে খেতের শস্য আন্দাজ",
+        "hybrid": 0.9,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.9
+      },
+      {
+        "cluster": "renewable_energy",
+        "lang": "en",
+        "text": "current from sunlight and breeze for hamlets",
+        "hybrid": 0.7,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.7
+      },
+      {
+        "cluster": "renewable_energy",
+        "lang": "bn",
+        "text": "সূর্যের আলো আর বাতাস থেকে কারেন্ট",
+        "hybrid": 0.1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.1
+      },
+      {
+        "cluster": "water_resources",
+        "lang": "en",
+        "text": "alerting towns before creeks burst their banks, and wells safe to drink",
+        "hybrid": 0.6,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.6
+      },
+      {
+        "cluster": "water_resources",
+        "lang": "bn",
+        "text": "বানের খবর আগে জানানো ও নিরাপদ খাবার জল",
+        "hybrid": 0.5,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.5
+      },
+      {
+        "cluster": "cybersecurity",
+        "lang": "en",
+        "text": "stopping hackers from breaking into laptops and stealing passwords",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "cybersecurity",
+        "lang": "bn",
+        "text": "হ্যাকারদের হাত থেকে কম্পিউটার আর পাসওয়ার্ড রক্ষা",
+        "hybrid": 0.9,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.9
+      },
+      {
+        "cluster": "genomics_bioinformatics",
+        "lang": "en",
+        "text": "reading DNA letters by software to understand germs and heredity",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "genomics_bioinformatics",
+        "lang": "bn",
+        "text": "ডিএনএ পড়ে জীবাণু ও বংশগতি বোঝার কম্পিউটার কৌশল",
+        "hybrid": 0.4,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.4
+      },
+      {
+        "cluster": "development_economics",
+        "lang": "en",
+        "text": "lifting poor families out of want with tiny credit",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "development_economics",
+        "lang": "bn",
+        "text": "গরিব সংসারের রোজগার বাড়ানো ও ছোট ঋণ",
+        "hybrid": 0.8,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.8
+      },
+      {
+        "cluster": "education_technology",
+        "lang": "en",
+        "text": "websites that let pupils do lessons at home on tablets",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "education_technology",
+        "lang": "bn",
+        "text": "ছাত্রছাত্রীদের ঘরে বসে পড়াশোনার সফটওয়্যার",
+        "hybrid": 0.9,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.9
+      },
+      {
+        "cluster": "structural_engineering",
+        "lang": "en",
+        "text": "keeping homes and towers upright when the ground shakes",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "structural_engineering",
+        "lang": "bn",
+        "text": "মাটি কাঁপলে দালান যেন ভেঙে না পড়ে",
+        "hybrid": 0.1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.1
+      },
+      {
+        "cluster": "urban_transport",
+        "lang": "en",
+        "text": "easing jams downtown so getting to offices takes less time",
+        "hybrid": 0.5,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.5
+      },
+      {
+        "cluster": "urban_transport",
+        "lang": "bn",
+        "text": "নগরের রাস্তায় গাড়ির জট কমিয়ে অফিসে তাড়াতাড়ি পৌঁছানো",
+        "hybrid": 0.8,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.8
+      },
+      {
+        "cluster": "marine_fisheries",
+        "lang": "en",
+        "text": "keeping the sea alive so nets can still bring in a good catch",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "marine_fisheries",
+        "lang": "bn",
+        "text": "সাগরের প্রাণ বাঁচিয়ে মাঝিমাল্লার জীবিকা টিকিয়ে রাখা",
+        "hybrid": 0.7,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.7
+      },
+      {
+        "cluster": "wireless_networks",
+        "lang": "en",
+        "text": "quicker phone reception and gadgets talking to each other",
+        "hybrid": 0.9,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.9
+      },
+      {
+        "cluster": "wireless_networks",
+        "lang": "bn",
+        "text": "মোবাইল ফোনের দ্রুত সংকেত ও যন্ত্রে যন্ত্রে কথা বলা",
+        "hybrid": 0.2,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.2
+      },
+      {
+        "cluster": "drug_discovery",
+        "lang": "en",
+        "text": "inventing pills and tablets that cure sick patients",
+        "hybrid": 1,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 1
+      },
+      {
+        "cluster": "drug_discovery",
+        "lang": "bn",
+        "text": "অসুখ সারানোর বড়ি ও ট্যাবলেট বানানো",
+        "hybrid": 0.8,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.8
+      },
+      {
+        "cluster": "mental_health",
+        "lang": "en",
+        "text": "comforting folks who feel sad, worried or hopeless",
+        "hybrid": 0.9,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.9
+      },
+      {
+        "cluster": "mental_health",
+        "lang": "bn",
+        "text": "দুশ্চিন্তা আর হতাশায় থাকা মানুষের পাশে দাঁড়ানো",
+        "hybrid": 0.6,
+        "keyword": 0,
+        "keyword_results": 0,
+        "meaning": 0.6
+      }
+    ],
+    "by_lang": {
+      "all": {
+        "queries": 40,
+        "hybrid": 0.7974999999999999,
+        "keyword": 0,
+        "meaning": 0.7974999999999999
+      },
+      "bn": {
+        "queries": 20,
+        "hybrid": 0.67,
+        "keyword": 0,
+        "meaning": 0.67
+      },
+      "en": {
+        "queries": 20,
+        "hybrid": 0.9249999999999998,
+        "keyword": 0,
+        "meaning": 0.9249999999999998
+      }
+    }
+  },
+  "venues": {
+    "queries": 107,
+    "hits": 107,
+    "top5_accuracy": 1,
+    "wilson_low": 0.9653427619812514,
+    "wilson_high": 1,
+    "precision_at_5": 0.9570093457943925,
+    "chance_top5_accuracy": 0.22728259783827048,
+    "scores": [
+      {
+        "name": "listed (top 5)",
+        "pairs": 535,
+        "mean": 71.77196261682244,
+        "p10": 30,
+        "p25": 56,
+        "p50": 81,
+        "p75": 93,
+        "p90": 97
+      },
+      {
+        "name": "random open venue",
+        "pairs": 535,
+        "mean": 6.08411214953271,
+        "p10": 0,
+        "p25": 0,
+        "p50": 1,
+        "p75": 3,
+        "p90": 10
+      }
+    ]
+  },
+  "speed": {
+    "people": {
+      "calls": 200,
+      "p50_ms": 3.33,
+      "p95_ms": 8.68,
+      "max_ms": 21.843
+    },
+    "profile_to_project": {
+      "calls": 200,
+      "p50_ms": 9.01,
+      "p95_ms": 12.11,
+      "max_ms": 18.545
+    },
+    "project_to_profile": {
+      "calls": 200,
+      "p50_ms": 2.53,
+      "p95_ms": 4.79,
+      "max_ms": 6.46
+    },
+    "search_cached": {
+      "calls": 200,
+      "p50_ms": 22.67,
+      "p95_ms": 32.34,
+      "max_ms": 70.317
+    },
+    "search_cold": {
+      "calls": 200,
+      "p50_ms": 76.66,
+      "p95_ms": 98.73,
+      "max_ms": 123.002
+    },
+    "venues": {
+      "calls": 200,
+      "p50_ms": 8.19,
+      "p95_ms": 10.3,
+      "max_ms": 13.12
+    }
+  },
+  "compile": {
+    "pages": 10,
+    "runs": 5,
+    "p50_s": 2.898775847,
+    "max_s": 3.133192359
+  },
+  "compile_status": "ran"
+}

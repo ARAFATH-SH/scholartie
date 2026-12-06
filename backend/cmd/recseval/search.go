@@ -183,10 +183,10 @@ func uuidHex(id string) string { return strings.ReplaceAll(id, "-", "") }
 // evaluateSearch measures AI-5.2: precision@10 of each evaluation query, relevant = a
 // TEST split sample profile whose main cluster is the query's, hybrid against keyword
 // (and the meaning side alone, for reference). Nothing is fitted.
-func evaluateSearch(ctx context.Context, pool *pgxpool.Pool, s samples, ai aiclient.Embedder, out io.Writer) error {
+func evaluateSearch(ctx context.Context, pool *pgxpool.Pool, s samples, ai aiclient.Embedder, out io.Writer) (SearchQuality, error) {
 	qs, err := loadSearchQueries()
 	if err != nil {
-		return err
+		return SearchQuality{}, err
 	}
 	cluster := map[string]string{} // hex ID -> main cluster, TEST split only
 	for _, p := range s.ids("test") {
@@ -209,14 +209,15 @@ func evaluateSearch(ctx context.Context, pool *pgxpool.Pool, s samples, ai aicli
 		len(qs), len(cluster))
 	fmt.Fprintln(out, "| Cluster | Lang | Query | Hybrid P@10 | Keyword P@10 (results) | Meaning only P@10 |")
 	fmt.Fprintln(out, "| --- | --- | --- | ---: | ---: | ---: |")
+	res := SearchQuality{Candidates: len(cluster), ByLang: map[string]SearchSummary{}}
 	for _, q := range qs {
 		v, err := embedQuery(ctx, ai, q.Text)
 		if err != nil {
-			return err
+			return SearchQuality{}, err
 		}
 		c, err := testSplitCandidates(ctx, pool, q.Text, v)
 		if err != nil {
-			return fmt.Errorf("query %q: %w", q.Text, err)
+			return SearchQuality{}, fmt.Errorf("query %q: %w", q.Text, err)
 		}
 		fused := profiledomain.FusePeople(c.strong, c.keyword, c.meaning)
 		hybridIDs := make([]string, len(fused))
@@ -231,20 +232,29 @@ func evaluateSearch(ctx context.Context, pool *pgxpool.Pool, s samples, ai aicli
 		k, kn := p10(kwIDs, q.Cluster)
 		m, _ := p10(c.meaning, q.Cluster)
 		fmt.Fprintf(out, "| %s | %s | %s | %.1f | %.1f (%d) | %.1f |\n", q.Cluster, q.Lang, q.Text, h, k, kn, m)
+		res.PerQuery = append(res.PerQuery, SearchQueryResult{Cluster: q.Cluster, Lang: q.Lang, Text: q.Text, Hybrid: h, Keyword: k, KeywordResults: kn, Meaning: m})
 		for _, acc := range []*sums{&all, byLang[q.Lang]} {
 			acc.hybrid += h
 			acc.keyword += k
 			acc.meaning += m
 		}
 	}
-	n := float64(len(qs))
-	fmt.Fprintf(out, "\n| Queries | Hybrid P@10 | Keyword P@10 | Meaning only P@10 |\n| --- | ---: | ---: | ---: |\n")
-	for _, lang := range []string{"en", "bn"} {
-		l := byLang[lang]
-		fmt.Fprintf(out, "| %s (%d) | %.3f | %.3f | %.3f |\n", lang, len(qs)/2, l.hybrid/(n/2), l.keyword/(n/2), l.meaning/(n/2))
+	counts := map[string]int{"all": len(qs)}
+	for _, q := range qs {
+		counts[q.Lang]++
 	}
-	fmt.Fprintf(out, "| all (%d) | %.3f | %.3f | %.3f |\n", len(qs), all.hybrid/n, all.keyword/n, all.meaning/n)
-	return nil
+	byLang["all"] = &all
+	fmt.Fprintf(out, "\n| Queries | Hybrid P@10 | Keyword P@10 | Meaning only P@10 |\n| --- | ---: | ---: | ---: |\n")
+	for _, lang := range searchLangs {
+		l, n := byLang[lang], float64(counts[lang])
+		if n == 0 {
+			continue
+		}
+		sum := SearchSummary{Queries: counts[lang], Hybrid: l.hybrid / n, Keyword: l.keyword / n, Meaning: l.meaning / n}
+		res.ByLang[lang] = sum
+		fmt.Fprintf(out, "| %s (%d) | %.3f | %.3f | %.3f |\n", lang, sum.Queries, sum.Hybrid, sum.Keyword, sum.Meaning)
+	}
+	return res, nil
 }
 
 // benchSearch measures NFR-1 for hybrid search: the usecase's whole work (query vector,
@@ -252,10 +262,10 @@ func evaluateSearch(ctx context.Context, pool *pgxpool.Pool, s samples, ai aicli
 // database, for o.queries texts, first with an empty vector cache (every text embedded by
 // the AI service) and then again with every vector kept. HTTP, the session check, the rate
 // limit, connection statuses and Redis are not in it.
-func benchSearch(ctx context.Context, pool *pgxpool.Pool, s samples, ai aiclient.Embedder, o options, out io.Writer) error {
+func benchSearch(ctx context.Context, pool *pgxpool.Pool, s samples, ai aiclient.Embedder, o options, out io.Writer) (cold, cached Timing, err error) {
 	texts, err := benchTexts(ctx, pool, o)
 	if err != nil {
-		return err
+		return Timing{}, Timing{}, err
 	}
 	cache := &memoryVectors{kept: map[string][]float32{}}
 	svc := profileusecase.New(profilepg.NewStore(pool), profileusecase.WithPeopleSearch(profileusecase.PeopleSearch{
@@ -266,7 +276,7 @@ func benchSearch(ctx context.Context, pool *pgxpool.Pool, s samples, ai aiclient
 	// Warm-up: other texts, so the measured cold run still embeds each of its texts.
 	for i := range benchWarmup {
 		if _, err := svc.SearchPeople(ctx, viewers[i].id, profileusecase.SearchInput{Q: ptr(fmt.Sprintf("warm up %d", i)), Page: 1}); err != nil {
-			return err
+			return Timing{}, Timing{}, err
 		}
 	}
 	measure := func(label string) ([]time.Duration, error) {
@@ -287,24 +297,24 @@ func benchSearch(ctx context.Context, pool *pgxpool.Pool, s samples, ai aiclient
 		return times, nil
 	}
 	before := cache.sets
-	cold, err := measure("cold")
+	coldTimes, err := measure("cold")
 	if err != nil {
-		return err
+		return Timing{}, Timing{}, err
 	}
 	embeds := cache.sets - before
 	warm, err := measure("cached")
 	if err != nil {
-		return err
+		return Timing{}, Timing{}, err
 	}
 	fmt.Fprintf(out, "\nBenchmark: %d search texts (the %d evaluation queries and sample interest names, seed %d), viewers drawn at random, after %d warm-up searches. Cold: %d texts embedded by the AI service. Cached: the same texts again, every vector kept (%d new embeddings).\n",
 		len(texts), min(len(texts), 40), o.seed, benchWarmup, embeds, cache.sets-before-embeds)
 	fmt.Fprintf(out, "\n| Measure | Cold query vector | Cached query vector |\n| --- | ---: | ---: |\n")
-	fmt.Fprintf(out, "| Searches | %d | %d |\n", len(cold), len(warm))
-	fmt.Fprintf(out, "| p50 | %s | %s |\n", percentile(cold, 50), percentile(warm, 50))
-	fmt.Fprintf(out, "| p95 | %s | %s |\n", percentile(cold, 95), percentile(warm, 95))
-	fmt.Fprintf(out, "| max | %s | %s |\n", cold[len(cold)-1].Round(10*time.Microsecond), warm[len(warm)-1].Round(10*time.Microsecond))
+	fmt.Fprintf(out, "| Searches | %d | %d |\n", len(coldTimes), len(warm))
+	fmt.Fprintf(out, "| p50 | %s | %s |\n", percentile(coldTimes, 50), percentile(warm, 50))
+	fmt.Fprintf(out, "| p95 | %s | %s |\n", percentile(coldTimes, 95), percentile(warm, 95))
+	fmt.Fprintf(out, "| max | %s | %s |\n", coldTimes[len(coldTimes)-1].Round(10*time.Microsecond), warm[len(warm)-1].Round(10*time.Microsecond))
 	fmt.Fprintf(out, "\nNFR-1 target: p95 under 2 s, cold. ")
-	if percentile(cold, 95) < 2*time.Second {
+	if percentile(coldTimes, 95) < 2*time.Second {
 		fmt.Fprintln(out, "Met.")
 	} else {
 		fmt.Fprintln(out, "NOT met.")
@@ -312,14 +322,14 @@ func benchSearch(ctx context.Context, pool *pgxpool.Pool, s samples, ai aiclient
 
 	v, err := embedQuery(ctx, ai, texts[0])
 	if err != nil {
-		return err
+		return Timing{}, Timing{}, err
 	}
 	plan, err := explainSemantic(ctx, pool, v, viewers[0].id)
 	if err != nil {
-		return err
+		return Timing{}, Timing{}, err
 	}
 	fmt.Fprintf(out, "\nEXPLAIN (ANALYZE, BUFFERS) of the meaning query (SemanticPeopleCandidates, no filters) for %q:\n\n%s\n", texts[0], plan)
-	return nil
+	return timingOf(coldTimes), timingOf(warm), nil
 }
 
 // benchTexts are the evaluation queries, then names of research interests sample profiles

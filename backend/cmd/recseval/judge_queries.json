@@ -1,0 +1,22 @@
+[
+  {"id": "q01", "lang": "en", "text": "people who teach computers to read X-rays and hospital scans"},
+  {"id": "q02", "lang": "en", "text": "someone studying how floods hurt farming villages"},
+  {"id": "q03", "lang": "en", "text": "researchers making mobile networks faster and more reliable"},
+  {"id": "q04", "lang": "en", "text": "who works on keeping online banking safe from attackers"},
+  {"id": "q05", "lang": "en", "text": "predicting how rainfall will change over the next fifty years"},
+  {"id": "q06", "lang": "en", "text": "experts on depression and anxiety among university students"},
+  {"id": "q07", "lang": "en", "text": "building robots that help workers in warehouses"},
+  {"id": "q08", "lang": "en", "text": "finding new medicines with computer simulations"},
+  {"id": "q09", "lang": "en", "text": "making solar power cheap for homes in rural areas"},
+  {"id": "q10", "lang": "en", "text": "how children learn when school moves online"},
+  {"id": "q11", "lang": "bn", "text": "বন্যায় কৃষকদের ক্ষতি কমানোর উপায় নিয়ে গবেষক"},
+  {"id": "q12", "lang": "bn", "text": "বাংলায় বলা কথা বুঝতে পারে এমন কম্পিউটার প্রোগ্রাম"},
+  {"id": "q13", "lang": "bn", "text": "ভূমিকম্পে নিরাপদ বাড়ি তৈরির প্রকৌশল"},
+  {"id": "q14", "lang": "bn", "text": "শহরের যানজট কমাতে কাজ করছেন যারা"},
+  {"id": "q15", "lang": "bn", "text": "নদীর মাছ ও জেলেদের জীবিকা রক্ষা"},
+  {"id": "q16", "lang": "bn", "text": "ডেঙ্গু কীভাবে ছড়ায় তা নিয়ে গবেষণা"},
+  {"id": "q17", "lang": "bn", "text": "গরিব পরিবারের আয় বাড়ানোর অর্থনীতি"},
+  {"id": "q18", "lang": "bn", "text": "মানসিক চাপ ও দুশ্চিন্তা নিয়ে কাজ করা মনোবিজ্ঞানী"},
+  {"id": "q19", "lang": "bn", "text": "ডিএনএ বিশ্লেষণ করে রোগ নির্ণয়"},
+  {"id": "q20", "lang": "bn", "text": "স্যাটেলাইটের ছবি দেখে ধানের ফলন অনুমান"}
+]

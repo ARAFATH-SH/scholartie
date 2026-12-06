@@ -1,0 +1,52 @@
+[
+  {
+    "id": "p01",
+    "title": "Seasonal warning of riverbank erosion along the Jamuna from radar satellite images",
+    "abstract": "Every monsoon the Jamuna moves its banks by hundreds of metres and thousands of families lose land with little notice. We propose a warning service that combines Sentinel-1 radar images, which see through cloud, with water level records and soil maps to estimate where the bank is likely to retreat in the coming season. A change detection model trained on ten years of shoreline positions will give each village a risk level and an expected retreat distance. We will compare its forecasts with what local officers observe in two districts and publish the maps openly so that relief agencies can plan resettlement before the floods arrive."
+  },
+  {
+    "id": "p02",
+    "title": "Speech recognition for Sylheti and Chittagonian with very little transcribed audio",
+    "abstract": "Millions of people in Bangladesh speak regional varieties such as Sylheti and Chittagonian that differ strongly from standard Bangla and have almost no written data. We will record forty hours of conversational speech with consenting volunteers, transcribe a small part of it and adapt a multilingual self-supervised speech model to these varieties. We study how far unlabelled audio, pronunciation lexicons written with community members and transfer from standard Bangla can reduce the amount of transcription needed. The outcome is an open benchmark, baseline models and guidance for building voice services such as agricultural helplines in local speech."
+  },
+  {
+    "id": "p03",
+    "title": "Antibiotic resistance genes in hospital wastewater in Dhaka: a metagenomic survey",
+    "abstract": "Untreated hospital sewage carries resistant bacteria into canals that people use for washing and fishing. Over twelve months we will sample the outflow of six hospitals and of nearby residential drains in Dhaka, sequence the DNA in each sample and measure which resistance genes are present and how their amounts change with the season. We will link the genes to the bacteria that carry them and to the antibiotics each hospital uses most. The results will show where resistance enters the city's water, help hospitals target treatment of their effluent and give a baseline for national surveillance."
+  },
+  {
+    "id": "p04",
+    "title": "Low-cost seismic retrofitting of brick school buildings in northern Bangladesh",
+    "abstract": "Many rural schools are unreinforced brick buildings that would collapse in a moderate earthquake. We test three retrofitting methods that local builders can apply with local materials: steel wire mesh with cement plaster, timber ring beams and polypropylene band wrapping. Wall panels and a half-scale classroom will be tested on a shaking table, and the results used to calibrate numerical models of the 400 schools surveyed in Sylhet and Rangpur divisions. We estimate the cost per student of each method and the reduction in expected casualties, and prepare a builders' guide in Bangla."
+  },
+  {
+    "id": "p05",
+    "title": "Peer support by text message for mothers with postnatal depression in rural clinics",
+    "abstract": "Postnatal depression affects about one mother in five in rural Bangladesh, yet few are diagnosed and fewer treated. This pilot trial trains local women who have recovered from depression to give weekly support by text and voice messages, supervised by a clinical psychologist. Two hundred mothers screened at community clinics will be randomised to peer support or usual care. We measure symptoms at three and six months, the mothers' use of health services and the infants' growth, and interview mothers and supporters to understand what helps. The study prepares a larger trial and a scalable service."
+  },
+  {
+    "id": "p06",
+    "title": "Detecting intrusions on small-business routers without sharing their traffic",
+    "abstract": "Small shops and offices connect through cheap routers that are frequently compromised and used in botnets, but their owners cannot afford monitoring and would not share their network traffic. We design a federated learning scheme in which each router trains a lightweight anomaly detector on its own traffic and shares only model updates, protected with secure aggregation and differential privacy. We evaluate detection of scanning, brute-force logins and botnet command traffic on public datasets and on a testbed of fifty consumer routers, and measure the memory, energy and bandwidth cost on the devices."
+  },
+  {
+    "id": "p07",
+    "title": "Mobile money and how households recover after cyclones on the coast of Bangladesh",
+    "abstract": "When a cyclone destroys crops and boats, coastal households rely on transfers from relatives working in cities. Mobile money has made such transfers fast and cheap. Using a panel survey of 1,500 households interviewed before and after cyclones Amphan and Sitrang, linked with records of mobile money agents, we estimate how access to mobile accounts changed the size and speed of remittances, food consumption and the sale of livestock and land after the shock. We also test whether the benefit reaches the poorest households and women-headed households, and discuss implications for social protection policy."
+  },
+  {
+    "id": "p08",
+    "title": "Grid-forming inverter control for solar mini-grids on remote islands",
+    "abstract": "Island communities in the Bay of Bengal are served by small solar mini-grids with battery storage and diesel backup. When the diesel generator is off, the inverters alone must hold voltage and frequency stable, which current controllers do poorly when large motors start. We develop a grid-forming control strategy with virtual inertia and adaptive current limiting, verify it in hardware-in-the-loop simulation and deploy it on a 100 kW mini-grid. We report stability, fuel savings and battery life over one year of operation, and release the controller design for other operators."
+  },
+  {
+    "id": "p09",
+    "title": "Explaining loan decisions of a credit scoring model to first-time borrowers",
+    "abstract": "Microfinance lenders increasingly use machine learning to decide who receives a loan, but applicants who are refused rarely learn why or what they could change. We study counterfactual explanations that tell an applicant which realistic changes would lead to approval, adapted to borrowers with little formal education. With a partner lender we compare three explanation formats in a field experiment with 600 applicants, measuring understanding, perceived fairness and later reapplication. We also audit whether explanations differ in quality between men and women, and propose guidelines for regulators."
+  },
+  {
+    "id": "p10",
+    "title": "Graph neural networks to rank existing drugs against dengue virus proteins",
+    "abstract": "There is no approved antiviral against dengue, which infects hundreds of thousands of people in Bangladesh in a bad year. Repurposing approved drugs could shorten development considerably. We train graph neural networks on known drug and protein interactions to predict binding between approved small molecules and the dengue NS3 protease and NS5 polymerase, combine the predictions with molecular docking and rank the most promising candidates. The top twenty compounds will be tested in cell culture assays by our partner laboratory. All models, predictions and assay results will be shared openly."
+  }
+]

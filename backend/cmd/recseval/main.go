@@ -22,11 +22,23 @@
 //     interval and precision@5 on the TEST split, and with -write puts them into
 //     docs/evaluation.md. Both venue modes read the sample projects from the development
 //     database and the sample venues from the TEST database (TEST_DATABASE_URL), which
-//     `seedsample -test-venues` makes, in read-only sessions (venues.go).
+//     `seedsample -test-venues` makes, in read-only sessions (venues.go);
+//   - preflight and all (make eval, slice 28) check that the sample data is ready, then run
+//     every measurement above but the calibrations in a fixed order, print one summary,
+//     write docs/evaluation/results-<date>.json and the generated blocks of
+//     docs/evaluation.md, and fail when a target is missed or a quality metric falls more
+//     than the tolerance below docs/evaluation/baseline.json (all.go);
+//   - judge-export (make eval-judge) writes a blank judgement sheet from hand-written
+//     queries and projects run against the development data, and judge-score
+//     (make eval-judge-score) reports the judged precision of a filled one, by a person and
+//     by the AI judge apart, with their agreement (judge.go, judgement.go);
+//   - judge-ai (make eval-judge-ai) marks whole lists for a person to judge (-sample) and has
+//     the assistant's model fill the sheet's ai_relevant column, never relevant (judgeai.go).
 //
 // Definitions and results are in docs/evaluation.md. It reads DATABASE_URL and APP_ENV and
-// refuses anything but a local development database (checkTarget). It only reads. The test
-// split is never used to fit anything.
+// refuses anything but a local development database (checkTarget). It only reads databases;
+// it writes only the files under docs/ it is told to. The test split is never used to fit
+// anything.
 package main
 
 import (
@@ -40,7 +52,9 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
+	"github.com/ARAFATH-SH/researchsphere/backend/internal/platform/aiclient"
 	"github.com/ARAFATH-SH/researchsphere/backend/internal/platform/config"
 	"github.com/ARAFATH-SH/researchsphere/backend/internal/platform/postgres"
 	recommendationusecase "github.com/ARAFATH-SH/researchsphere/backend/internal/recommendation/usecase"
@@ -64,20 +78,50 @@ type options struct {
 	mode    string
 	seed    uint64
 	queries int    // calibrate: tuning queries; bench: measured users
-	write   string // eval-venues: the evaluation document to write the results into
+	write   string // eval-venues, all, judge-score: the evaluation document to write the results into
+
+	// all (make eval, slice 28)
+	resultsDir    string  // where results-<date>.json and baseline.json live
+	commit        string  // the commit measured
+	dirty         bool    // the working tree had uncommitted changes
+	tolerance     float64 // how far below the baseline a quality metric may fall
+	baseline      bool    // keep this run as the baseline when no target failed
+	compileResult string  // the NFR-3 result of compile/cmd/bench -json, when it ran
+	compileStatus string  // why it did not: "no image" or "failed"
+
+	// judge-export, judge-score, all
+	judgements string // the judgement sheet
+	out        string // judge-export: where to write the sheet
+	force      bool   // judge-export: replace a sheet that holds judgements; judge-ai: redraw the sample, re-judge with another model
+	sample     int    // judge-ai: mark about this many rows, as whole lists, for a person to judge
+	dryOne     bool   // judge-ai: judge only the first search list, print it, write nothing
 }
+
+const usage = "usage: recseval [flags] calibrate|eval|bench|eval-search|bench-search|calibrate-venues|eval-venues|preflight|all|judge-export|judge-score|judge-ai"
 
 func parseFlags(args []string) (options, error) {
 	var o options
 	fs := flag.NewFlagSet("recseval", flag.ContinueOnError)
 	fs.Uint64Var(&o.seed, "seed", defaultSeed, "seed of the random draws (calibration queries, benchmark users)")
 	fs.IntVar(&o.queries, "n", 0, "calibrate: tuning queries (default 2000); bench: users measured (default 200)")
-	fs.StringVar(&o.write, "write", "", "eval-venues: write the results into this Markdown file (docs/evaluation.md)")
+	fs.StringVar(&o.write, "write", "", "eval-venues, all, judge-score: write the results into this Markdown file (docs/evaluation.md)")
+	fs.StringVar(&o.resultsDir, "results-dir", "", "all: the folder of results-<date>.json and baseline.json (docs/evaluation); judge-score: add the judged numbers to its newest results file")
+	fs.StringVar(&o.commit, "commit", "", "all: the commit measured")
+	fs.BoolVar(&o.dirty, "dirty", false, "all: the working tree had uncommitted changes")
+	fs.Float64Var(&o.tolerance, "tolerance", defaultTolerance, "all: how far (absolute) a quality metric may fall below the baseline")
+	fs.BoolVar(&o.baseline, "baseline", false, "all: keep this run as the baseline when no target failed")
+	fs.StringVar(&o.compileResult, "compile-result", "", "all: the JSON result of compile/cmd/bench -json")
+	fs.StringVar(&o.compileStatus, "compile-status", "", `all: why the compile benchmark did not run: "no image" or "failed"`)
+	fs.StringVar(&o.judgements, "judgements", "", "judge-score, judge-ai, all: the judgement sheet (docs/evaluation/judgements.csv)")
+	fs.StringVar(&o.out, "out", "", "judge-export: where to write the sheet")
+	fs.BoolVar(&o.force, "force", false, "judge-export: replace a sheet that holds judgements; judge-ai: draw a new sample, or clear ai_relevant filled by another model")
+	fs.BoolVar(&o.dryOne, "dry-one", false, "judge-ai: judge only the first search list (q01), print the parsed result, write and count nothing")
+	fs.IntVar(&o.sample, "sample", 0, "judge-ai: mark about this many rows, as whole lists drawn with -seed, for a person to judge")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
 	if fs.NArg() != 1 {
-		return o, errors.New("usage: recseval [-seed N] [-n N] [-write FILE] calibrate|eval|bench|eval-search|bench-search|calibrate-venues|eval-venues")
+		return o, errors.New(usage)
 	}
 	o.mode = fs.Arg(0)
 	switch o.mode {
@@ -101,11 +145,51 @@ func parseFlags(args []string) (options, error) {
 		if o.queries != 0 {
 			return o, fmt.Errorf("%s uses every sample project of its split; -n does not apply", o.mode)
 		}
+	case "preflight":
+	case "all":
+		if o.queries != 0 {
+			return o, errors.New("all measures fixed sizes; -n does not apply")
+		}
+		if o.resultsDir == "" {
+			return o, errors.New("all needs -results-dir (docs/evaluation)")
+		}
+		if o.tolerance < 0 || o.tolerance >= 1 {
+			return o, errors.New("-tolerance must be 0 to below 1")
+		}
+		switch o.compileStatus {
+		case "", "no image", "failed":
+		default:
+			return o, errors.New(`-compile-status must be "no image" or "failed"`)
+		}
+		if o.compileResult != "" && o.compileStatus != "" {
+			return o, errors.New("-compile-result and -compile-status do not go together")
+		}
+	case "judge-export":
+		if o.out == "" {
+			return o, errors.New("judge-export needs -out (docs/evaluation/judgements.csv)")
+		}
+	case "judge-score":
+		if o.judgements == "" {
+			return o, errors.New("judge-score needs -judgements (docs/evaluation/judgements.csv)")
+		}
+	case "judge-ai":
+		if o.judgements == "" {
+			return o, errors.New("judge-ai needs -judgements (docs/evaluation/judgements.csv)")
+		}
+		if o.sample < 0 {
+			return o, errors.New("-sample must be a positive number of rows")
+		}
 	default:
-		return o, fmt.Errorf("unknown mode %q: use calibrate, eval, bench, eval-search, bench-search, calibrate-venues or eval-venues", o.mode)
+		return o, fmt.Errorf("unknown mode %q: %s", o.mode, usage)
 	}
-	if o.write != "" && o.mode != "eval-venues" {
-		return o, errors.New("-write goes with eval-venues only")
+	if (o.sample != 0 || o.dryOne) && o.mode != "judge-ai" {
+		return o, errors.New("-sample and -dry-one go with judge-ai only")
+	}
+	if o.sample != 0 && o.dryOne {
+		return o, errors.New("-dry-one writes nothing, so it does not go with -sample")
+	}
+	if o.write != "" && o.mode != "eval-venues" && o.mode != "all" && o.mode != "judge-score" {
+		return o, errors.New("-write goes with eval-venues, all and judge-score only")
 	}
 	if o.queries < 0 || o.queries > 10_000 {
 		return o, errors.New("-n must be 1 to 10000")
@@ -118,8 +202,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	if err != nil {
 		return err
 	}
-	if o.mode == "calibrate-venues" || o.mode == "eval-venues" {
+	switch o.mode {
+	case "calibrate-venues", "eval-venues":
 		return runVenueModes(ctx, o, getenv, out)
+	case "all":
+		return runAll(ctx, o, getenv, out)
+	case "judge-export":
+		return runJudgeExport(ctx, o, getenv, out)
+	case "judge-score":
+		return runJudgeScore(o, out)
+	case "judge-ai":
+		return runJudgeAI(ctx, o, getenv, out, clock{now: time.Now, sleep: realSleep})
 	}
 	databaseURL := getenv("DATABASE_URL")
 	if err := checkTarget(databaseURL, getenv("APP_ENV")); err != nil {
@@ -130,6 +223,13 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		return err
 	}
 	defer pool.Close()
+	if o.mode == "preflight" {
+		var ai aiclient.Embedder
+		if c, err := newAI(getenv); err == nil {
+			ai = c
+		}
+		return preflight(ctx, pool, ai, out)
+	}
 	s, err := loadSamples(ctx, pool)
 	if err != nil {
 		return err
@@ -157,15 +257,17 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 			return err
 		}
 		if o.mode == "eval-search" {
-			return evaluateSearch(ctx, pool, s, ai, out)
+			_, err := evaluateSearch(ctx, pool, s, ai, out)
+			return err
 		}
-		return benchSearch(ctx, pool, s, ai, o, out)
+		_, _, err = benchSearch(ctx, pool, s, ai, o, out)
+		return err
 	case "eval":
 		cfg, err := scoreMapFromEnv(getenv)
 		if err != nil {
 			return err
 		}
-		if err := evaluate(ctx, pool, s, cfg, o.seed, out); err != nil {
+		if _, err := evaluate(ctx, pool, s, cfg, o.seed, out); err != nil {
 			return err
 		}
 		pcfg, err := projectScoreMapFromEnv(getenv)
@@ -176,13 +278,14 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		if err != nil {
 			return err
 		}
-		return evaluateProjects(ctx, pool, s, ps, pcfg, o.seed, out)
+		_, err = evaluateProjects(ctx, pool, s, ps, pcfg, o.seed, out)
+		return err
 	default:
 		cfg, err := scoreMapFromEnv(getenv)
 		if err != nil {
 			return err
 		}
-		if err := bench(ctx, pool, s, cfg, o, out); err != nil {
+		if _, err := bench(ctx, pool, s, cfg, o, out); err != nil {
 			return err
 		}
 		pcfg, err := projectScoreMapFromEnv(getenv)
@@ -193,14 +296,15 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 		if err != nil {
 			return err
 		}
-		if err := benchProjects(ctx, pool, s, ps, cfg, pcfg, o, out); err != nil {
+		if _, _, err := benchProjects(ctx, pool, s, ps, cfg, pcfg, o, out); err != nil {
 			return err
 		}
 		vcfg, err := venueScoreMapFromEnv(getenv)
 		if err != nil {
 			return err
 		}
-		return benchVenues(ctx, pool, cfg, vcfg, o, out)
+		_, err = benchVenues(ctx, pool, cfg, vcfg, o, out)
+		return err
 	}
 }
 
