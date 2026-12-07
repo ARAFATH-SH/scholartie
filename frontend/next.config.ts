@@ -9,6 +9,9 @@ const apiUrl = (process.env.API_URL ?? "http://localhost:8080").replace(/\/+$/, 
 // Content-Security-Policy's nonce reaches Next.js's scripts (src/proxy.ts, slice 29.3); a
 // prerendered static shell could not carry it.
 const nextConfig: NextConfig = {
+  // The production image (frontend/Dockerfile) runs the self-contained server `next build`
+  // writes to .next/standalone; `next dev` ignores it.
+  output: "standalone",
   turbopack: {
     rules: {
       "*.css": {

@@ -32,3 +32,7 @@ CLAUDE.local.md
 
 # Local backups (make backup, NFR-14)
 /backups/
+
+# Production deploy state on the server (deploy/deploy.sh); .env.prod is covered by .env.*
+/.deploy-tag*
+/.deploy-compile

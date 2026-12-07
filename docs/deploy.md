@@ -1,5 +1,10 @@
 # Deploy checklist
 
+**Setting up the production server for the first time, or updating it?** Read
+[Production on Oracle Cloud (one server)](#production-on-oracle-cloud-one-server) below; it
+is the whole procedure, step by step. The sections before it are the one-off steps of
+particular migrations and the settings they need.
+
 Steps to run by hand when a deployment applies the migrations named below. Each command is
 safe to run again: a second run changes nothing. Run them from the repository root with the
 environment's `.env` (or its variables) loaded, after `make migrate` has applied the
@@ -93,7 +98,8 @@ Before the release that applies it:
 Slice 23 adds the compile worker (`compile/`, `docs/compile.md`). Migration 000038 needs no
 command. Before the release that applies it:
 
-- **A compile host.** The worker needs a Docker daemon, and whoever uses its socket is root on
+- **A compile host.** (The first deployment runs the worker on its one server instead, as an
+  accepted risk: `docs/decisions.md`, 2026-12-08.) The worker needs a Docker daemon, and whoever uses its socket is root on
   that host. Run the worker on a host of its own that holds nothing else (no database, no
   storage credentials, no other service), with rootless Docker, and with gVisor's `runsc`
   installed when the host allows it (`COMPILE_RUNTIME=runsc`). Never give the API, or any other
@@ -143,12 +149,17 @@ command. Before the release that applies it:
 ## Production settings (ScholarTie)
 
 The product is ScholarTie (renamed from ResearchSphere before the first deployment; the
-internal names stay, `docs/decisions.md`, 2026-12-07). Set these in production:
+internal names stay, `docs/decisions.md`, 2026-12-07). Production runs on one Oracle Cloud
+server at a DuckDNS name (`docs/decisions.md`, 2026-12-08; this replaces the earlier Azure
+note). Every setting is in `.env.prod`, made by `deploy/gen-env.sh` from
+`deploy/env.prod.template`; `docker-compose.prod.yml` derives the rest:
 
 | Setting | Value | Note |
 | --- | --- | --- |
-| `APP_BASE_URL` | `https://scholartie.<region>.cloudapp.azure.com` | Azure's free DNS label of the VM's public IP; fill in `<region>` (such as `southeastasia`) at deploy time. On the API, the web server and the sync server alike: links in emails, cookies' Secure flag, HSTS and the sync server's allowed origin all follow it |
-| `MAIL_FROM` | `ScholarTie <no-reply@your-mail-domain>` | The display name is ScholarTie; the address must be at a domain set up at the mail provider (`docs/email-delivery.md`). Quote the value in a shell-read `.env` |
+| `APP_BASE_URL` | `https://<name>.duckdns.org` | From `SITE_DOMAIN`. On the API, the web server and the sync server alike: links in emails, cookies' Secure flag, HSTS and the sync server's allowed origin all follow it |
+| `S3_ENDPOINT` / `STORAGE_ORIGIN` | `files.<name>.duckdns.org:443` / `https://files.<name>.duckdns.org` | From `FILES_DOMAIN` |
+| `MAIL_FROM` | `ScholarTie <your Gmail address>` | Gmail sends only as the account (`docs/email-delivery.md`) |
+| `TRUSTED_PROXIES` | Caddy's and the web server's fixed addresses | Set in `docker-compose.prod.yml` |
 
 ## Client addresses behind proxies (slice 29.3)
 
@@ -181,16 +192,310 @@ backup (or `dir=backups/<time>`) into a scratch database, `researchsphere_restor
 compares the version and every count with the manifest, and drops it, also after a failure. Both
 refuse `APP_ENV=production`.
 
-What is not done yet, because it depends on the hosting decision (SRS 8.2), so NFR-14 stays
-partial:
+In production (below) they run through `deploy/deploy.sh backup` and `restore-test`, which set
+`BACKUP_PRODUCTION=1`: daily at 03:15 by `scholartie-backup.timer` (7 daily backups and the first
+of each month for 12 months, in `backups/` beside the code), a restore test on the 2nd of each
+month by `scholartie-restore-test.timer`, and a backup before every deploy that migrates. The
+off-site copy is set up by hand once ("Off-site copy" below).
 
-- **Schedule:** daily backups kept 7 days and monthly ones kept 12 months need a scheduler on
-  the host (a systemd timer or cron running `make backup`, then a copy off the machine and a
-  pruning step), or the managed database's own backups and the bucket's versioning.
-- **Off-site copy:** a backup on the same disk is not a backup; copy each folder to storage
-  in another place (another bucket or provider) and encrypt it there.
-- **Restore drill:** run `make restore-test` against a recent copy at least monthly and after
-  every migration that rewrites data.
+## Production on Oracle Cloud (one server)
+
+The whole procedure for the first deployment (`docs/decisions.md`, 2026-12-08): one Oracle Cloud
+Always Free server (Ampere A1, arm64, 4 CPUs, 24 GB memory, up to 200 GB disk), the site at
+`https://<name>.duckdns.org`, email through Gmail, the writing assistant through Groq. You need
+about two hours, most of it waiting for the first build.
+
+**Never paste a password, token or key into a chat, an issue or a commit.** The scripts ask
+for them on the server and do not show what you type.
+
+### What runs where
+
+```text
+Internet ──80/443──> Caddy ─┬─ <name>.duckdns.org/api/v1/ws ─> API (WebSocket)
+ (the only open ports)      ├─ <name>.duckdns.org/api/*     ─> API ─┬─ PostgreSQL, Redis
+                            ├─ <name>.duckdns.org/sync      ─> sync │  ClamAV, AI service
+                            ├─ <name>.duckdns.org/*         ─> web  │  MinIO (through Caddy)
+                            └─ files.<name>.duckdns.org     ─> MinIO│
+                                                                    └─ internal listener <─ sync,
+                                                                       compile worker ─> Docker
+                                                                       (sandboxed compiles)
+```
+
+| File | What it is |
+| --- | --- |
+| `docker-compose.prod.yml` | Every production service, its limits, networks and health checks |
+| `deploy/Caddyfile` | HTTPS and the routes above |
+| `deploy/env.prod.template` | Every setting, with comments; copied to `.env.prod` by `gen-env.sh` |
+| `deploy/server-setup.sh` | First-time setup of the server (run once with sudo) |
+| `deploy/gen-env.sh` | Writes `.env.prod` with fresh secrets |
+| `deploy/deploy.sh` | Deploy, update, admin, backup, restore test, rollback, logs |
+| `deploy/systemd/` | Timers: DuckDNS every 5 minutes, backup daily, restore test monthly |
+
+### 1. Before the server: accounts (by hand)
+
+1. **Oracle Cloud.** Sign up at <https://signup.cloud.oracle.com> (a card is asked for
+   identity; Always Free resources are not charged). Pick a home region near your users; it
+   cannot be changed, and A1 capacity differs by region.
+2. **DuckDNS.** Sign in at <https://www.duckdns.org>, add a name (such as `scholartie`) and
+   keep the page open: you need its **token** later (shown at the top; it is a secret).
+3. **Gmail app password.** In the Google account that will send the mail: Security, turn on
+   **2-Step Verification**, then search "App passwords", create one named ScholarTie and keep
+   the 16 letters for step 4. (Use a separate Gmail account for the site if you can.)
+4. **Groq** (optional; without it the assistant is off). At <https://console.groq.com>,
+   API Keys, create a key and keep it for step 4.
+5. **The repository.** The server clones it. If it is private, add a read-only deploy key:
+   on the server run `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519 -N ""`, then add
+   `~/.ssh/id_ed25519.pub` in GitHub under the repository's Settings, Deploy keys (read only),
+   and clone with the `git@github.com:` address.
+
+### 2. Create the server (by hand, in the Oracle Cloud console)
+
+1. Compute, Instances, **Create instance**.
+2. **Image:** Canonical Ubuntu **26.04** (aarch64), or the newest Ubuntu LTS offered. 26.04's
+   kernel has Landlock ABI 8, which compiles need (Troubleshooting, "Compiles unavailable").
+3. **Shape:** Ampere, `VM.Standard.A1.Flex`, **4 OCPUs, 24 GB**.
+4. **Networking:** create a new virtual cloud network with a public subnet, and **assign a
+   public IPv4 address**.
+5. **SSH keys:** upload your public key (`~/.ssh/id_ed25519.pub` on your computer; make one
+   with `ssh-keygen -t ed25519` if you have none).
+6. **Boot volume:** set the size to **150 GB** or more (Always Free covers 200 GB in total).
+7. Create. "Out of capacity" is common: see Troubleshooting.
+8. **Open the ports in Oracle's firewall** (separate from the server's own): Networking,
+   Virtual cloud networks, your network, Security Lists, the default list, **Add Ingress
+   Rules**: source `0.0.0.0/0`, TCP, destination port `80`; again for TCP `443`; and UDP `443`
+   (HTTP/3, optional). Leave port 22 as it is.
+9. Copy the instance's **public IP address**.
+10. On duckdns.org, put that address in your name's "current ip" box and **update ip**.
+    Check from your computer: `ping <name>.duckdns.org` and `ping files.<name>.duckdns.org`
+    both show the address (DuckDNS answers for every name under yours).
+
+### 3. First-time setup (on the server)
+
+```bash
+ssh ubuntu@<public IP>
+sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/ARAFATH-SH/researchsphere.git ~/scholartie   # or the git@ address
+cd ~/scholartie
+sudo deploy/server-setup.sh
+```
+
+`server-setup.sh` installs Docker, opens 80 and 443 in the server's own iptables rules (Oracle's
+Ubuntu image blocks them) and keeps that across reboots, adds 4 GB of swap, turns on automatic
+security updates (no automatic reboot), and installs the timers. It asks for your DuckDNS name
+and **token** (hidden). Then **log out and in again** (`exit`, then `ssh` again), so your user
+can use Docker.
+
+Check the kernel for compiles now: `uname -r` and `cat /sys/kernel/security/lsm` (it should list
+`landlock`). The real check runs during the deploy.
+
+### 4. Settings (on the server)
+
+```bash
+cd ~/scholartie
+deploy/gen-env.sh
+```
+
+It asks for the DuckDNS name (without `.duckdns.org`), the Gmail address, your contact address
+(Let's Encrypt notices and the venue sources' contact), the **Gmail app password** and the
+**Groq key** (both hidden; Enter on the Groq one leaves the assistant off). It generates every
+other secret and writes `.env.prod` (readable by you only). To look at it: `less .env.prod`. To
+change a value: `nano .env.prod`, then deploy again. Keep a copy of `.env.prod` in your password
+manager: without it, the backups' MinIO keys and the database password are lost.
+
+### 5. Deploy (on the server)
+
+```bash
+deploy/deploy.sh deploy
+```
+
+The first run takes 30 to 60 minutes: it builds every image on the server (arm64), including the
+TeX Live sandbox (a 2.8 GB download, about 9 GB on disk) and the AI service (whose first start
+downloads its 1.1 GB model). Then it:
+
+1. checks the compile sandbox on this kernel (Landlock ABI 8); if the check fails, the compile
+   worker stays off and everything else runs;
+2. backs up the database (from the second deploy on), then starts everything: the database
+   migrations run once, before the API;
+3. waits until every service is healthy, then checks `https://<name>.duckdns.org` from the
+   outside. Caddy gets the certificates from Let's Encrypt in the first minute.
+
+Open `https://<name>.duckdns.org` in a browser. ClamAV (1 to 3 minutes) and the AI model (first
+start: several minutes) load in the background; `deploy/deploy.sh status` shows them.
+
+### 6. The first administrator
+
+There are no seed accounts or sample data in production. Sign up on the site with your own
+address, click the link in the verification email, then on the server:
+
+```bash
+deploy/deploy.sh admin you@example.org     # or: make prod-admin email=you@example.org
+```
+
+It takes effect at your next sign-in. This is the only way to make an administrator.
+
+### 7. Check it works (once, after the first deploy)
+
+- [ ] `deploy/deploy.sh status`: every service `healthy` (compile-worker `running` when on).
+- [ ] The site loads with a padlock; `http://` redirects to `https://`.
+- [ ] Sign-up email and password-reset email arrive (look in spam the first time).
+- [ ] Upload a profile photo and a project figure; both show (storage, CORS, malware scan).
+- [ ] Open a project's `main.tex` in two browsers signed in as two members: typing appears in
+      the other within a second (sync).
+- [ ] Compile `main.tex`, and a document with a bibliography (BibTeX and biber), and open the
+      PDF. If compiles answer "unavailable", see Troubleshooting.
+- [ ] The writing assistant answers (if a Groq key was given).
+- [ ] Messages between two accounts arrive live (the API's WebSocket).
+- [ ] `deploy/deploy.sh backup`, then `deploy/deploy.sh restore-test`: "Restore test passed".
+- [ ] `systemctl list-timers 'scholartie-*' duckdns.timer` shows the three timers.
+- [ ] Administrator: Venues, run the import once (or wait for the daily one) and see venues.
+
+### 8. Update to a new version
+
+```bash
+cd ~/scholartie
+deploy/deploy.sh deploy
+```
+
+It pulls the newest `main` (`git pull --ff-only`), rebuilds what changed, takes a backup, runs
+new migrations and restarts. Then run the steps of the table at the top of this file for any
+migration it applied that needs one (on a fresh deployment none do: a new database has
+nothing to backfill). Run those `make` commands' production form through the API image, for
+example `docker compose -f docker-compose.prod.yml --env-file .env.prod run --rm --no-deps
+--entrypoint /app/backfillmaintex api` (or `/app/api -embed-backfill`).
+
+### Rollback
+
+Images are tagged with the commit; the live one is in `.deploy-tag`, the one before in
+`.deploy-tag.previous`, and both are kept on the server.
+
+- **No new migrations in the bad release:** `deploy/deploy.sh rollback <previous tag>`.
+- **The bad release added migrations:** the older code refuses a newer database. Either undo
+  them first with the bad release still checked out, `deploy/deploy.sh migrate-down <how many>`
+  (read their `.down.sql`: some delete data), then roll back; or restore the backup taken
+  before the deploy (Backups, "Restore for real").
+
+Then `git checkout <tag>` so the code matches what runs, and fix forward on `main`.
+
+### Backups
+
+- **Daily** at 03:15 (`scholartie-backup.timer`): `backups/<UTC time>/` with `db.dump`, the
+  bucket mirror and `manifest.txt`. 7 days kept; the first backup of each month is kept in
+  `backups/monthly/` for 12 months (hard links, no extra space for unchanged files).
+- **Monthly restore test** on the 2nd (`scholartie-restore-test.timer`): restores the newest
+  backup into a scratch database and compares every table. Check it with
+  `systemctl status scholartie-restore-test` and `journalctl -u scholartie-restore-test`.
+- **By hand:** `deploy/deploy.sh backup`, `deploy/deploy.sh restore-test [backups/<time>]`.
+
+#### Off-site copy (free)
+
+A backup on the same disk is lost with the server. Copy it elsewhere, **encrypted**, with
+[rclone](https://rclone.org) (`sudo apt-get install -y rclone`):
+
+1. `rclone config`: create a remote for the storage you have, such as Google Drive (15 GB
+   free; name it `gdrive`), or Oracle Cloud Object Storage (20 GB Always Free; type `s3`,
+   provider `Other` with the bucket's S3-compatible endpoint and a Customer Secret Key).
+2. `rclone config` again: create a remote of type **`crypt`** named `offsite` on top of it
+   (remote `gdrive:scholartie-backups`), with a generated password and salt. **Save both
+   passwords in your password manager**: without them the copies cannot be read.
+3. Add one line to `.env.prod`: `BACKUP_RCLONE_REMOTE='offsite:'`.
+4. `deploy/deploy.sh backup`: it now ends with "copied off-site". Every daily backup is
+   synced there (rotation included).
+
+Without rclone, pull copies to your own computer now and then:
+`rsync -a ubuntu@<ip>:scholartie/backups/ ~/scholartie-backups/` (they are not encrypted on
+your disk; keep them on an encrypted drive).
+
+#### Restore for real
+
+Stop the services that write, restore, and start again (the database's own data is
+replaced; take a fresh backup first if the current one may still be useful):
+
+```bash
+cd ~/scholartie
+c="docker compose -f docker-compose.prod.yml --env-file .env.prod"
+$c stop caddy web api sync compile-worker
+$c exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+$c exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error' < backups/<time>/db.dump
+set -a; . ./.env.prod; set +a
+docker run --rm --network scholartie_backend -v "$PWD/backups/<time>/bucket:/backup:ro" \
+  -e MC_HOST_dst="http://$S3_ACCESS_KEY:$S3_SECRET_KEY@minio:9000" --entrypoint mc \
+  "$($c config --images minio | head -1)" mirror --overwrite /backup "dst/$S3_BUCKET"
+deploy/deploy.sh deploy
+```
+
+### Everyday commands
+
+| Command | What it does |
+| --- | --- |
+| `deploy/deploy.sh status` | Services, health, live version, whether compiles are on |
+| `deploy/deploy.sh logs [api]` | Follow the logs (all, or one service) |
+| `docker stats` | Memory and CPU per container |
+| `df -h /` and `docker system df` | Disk |
+| `sudo reboot` | After kernel updates (`/var/run/reboot-required` exists); everything restarts by itself |
+| `ssh -L 9001:<minio address>:9001 ubuntu@<ip>` | MinIO's console on your computer (`docker inspect scholartie-minio-1` for its address; sign in with `MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`) |
+
+### Troubleshooting
+
+- **"Out of capacity" when creating the instance.** Free A1 servers are scarce in many
+  regions. Try another availability domain in the same form, try again at another time of day
+  (scripts that retry exist; be patient), or upgrade the account to **Pay As You Go**: Always
+  Free resources stay free, and capacity is much easier to get. Set a budget alert of $1 if
+  you do.
+- **The site does not open / times out.** Check in order: (1) `ping <name>.duckdns.org` shows
+  the server's address (else update DuckDNS: `sudo systemctl start duckdns` and
+  `journalctl -u duckdns`); (2) the Security List has ingress rules for 80 and 443 (step 2.8);
+  (3) on the server, `sudo iptables -L INPUT -n --line-numbers` shows ACCEPT for 80 and 443
+  **above** the REJECT line (else `sudo deploy/server-setup.sh` again); (4)
+  `deploy/deploy.sh status` shows caddy running. `curl -I http://localhost` on the server must
+  answer (a redirect).
+- **Certificate errors / "not secure".** `deploy/deploy.sh logs caddy` shows Let's Encrypt's
+  answer. Port 80 must be reachable from the internet for the challenge, and both names must
+  point at the server. After many failed tries Let's Encrypt pauses for an hour (rate limit);
+  wait, fix the cause, then `docker compose -f docker-compose.prod.yml --env-file .env.prod
+  restart caddy`. Never delete the `caddydata` volume (it holds the certificates).
+- **DuckDNS address out of date.** Oracle keeps a public address while the instance exists,
+  so this is rare; the timer updates it every 5 minutes anyway. `systemctl list-timers
+  duckdns.timer`; `journalctl -u duckdns` shows `duckdns: OK` or `KO` (a wrong token or name:
+  `sudo nano /etc/scholartie/duckdns.env`).
+- **Email does not arrive or lands in spam.** Look in spam first and mark it "not spam". The
+  API's log names the SMTP error: `deploy/deploy.sh logs api | grep -i smtp`. "Username and
+  Password not accepted" means a wrong app password or 2-Step Verification off (make a new
+  app password, edit `SMTP_PASSWORD` in `.env.prod`, deploy again). Gmail sends at most about
+  500 messages a day. `MAIL_FROM` must be the same Gmail address.
+- **The API does not start** ("refusing to start" or "config:" in `deploy/deploy.sh logs api`).
+  It refuses unsafe production settings on purpose and names the variable: SMTP without TLS
+  or without a login, a secret shorter than 32 characters or equal to another, a missing
+  service token. Fix `.env.prod` and deploy again. "migration ... and this API needs" means
+  the migrate service failed: `deploy/deploy.sh logs migrate`.
+- **Compiles unavailable** (the deploy printed "this kernel cannot enforce the sandbox"). The
+  kernel lacks Landlock ABI 8. Check `uname -r` and `cat /sys/kernel/security/lsm`. On Ubuntu
+  24.04, install the newer (HWE) kernel: Oracle's images use the `linux-oracle` flavour, so
+  `apt-cache search --names-only '^linux-oracle'` lists its meta-packages; install the newest
+  HWE one (or `linux-generic-hwe-24.04`), `sudo reboot`, check `uname -r`, then
+  `deploy/deploy.sh deploy`. If `landlock` is
+  missing from the `lsm` list, add it to the kernel command line (`GRUB_CMDLINE_LINUX` in
+  `/etc/default/grub`, `lsm=landlock,` followed by the current list, `sudo update-grub`,
+  reboot). Or create the server again from the Ubuntu 26.04 image. Until then everything but
+  compiling works.
+- **ClamAV keeps restarting.** clamd needs 1.5 to 3 GB and up to 3 minutes; uploads wait for
+  it ("scanning"). `deploy/deploy.sh logs clamav`; `docker stats` for memory.
+- **The AI service is "degraded".** On its first start it downloads its model (1.1 GB):
+  `deploy/deploy.sh logs ai`. Search and recommendations work without it, more simply.
+- **The disk fills.** `docker system df`; `docker builder prune` frees build caches (the
+  next build is slower); the deploy keeps only the live and the previous images. Backups:
+  `du -sh backups/*`.
+- **Something else.** `deploy/deploy.sh status`, then the failing service's logs. Restarting
+  one service: `docker compose -f docker-compose.prod.yml --env-file .env.prod restart <service>`.
+
+### Checking the production setup without a server
+
+`make prod-check` on a development machine builds the production images for that machine,
+starts the production compose under its own name with fresh secrets and Caddy's local
+certificate authority (`scholartie.test`, ports 18080 and 18443), and checks it from the
+outside: the API's refusals of unsafe settings, health, HTTPS headers, routes, storage CORS,
+published ports, backup and restore test. It removes everything after. `AI=1`, `CLAMAV=1`,
+`COMPILE=1` add those services (memory). It does not prove the arm64 build, the server's
+kernel, Let's Encrypt, Gmail or Groq: the checklist of step 7 does.
 
 ## Adding a step
 
