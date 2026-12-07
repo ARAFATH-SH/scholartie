@@ -49,7 +49,7 @@ services:
   # MinIO publishes no images any more; this is Chainguard's build from the MinIO source,
   # pinned by digest because the free tier has only a `latest` tag (docs/decisions.md).
   minio:
-    image: cgr.dev/chainguard/minio@sha256:cff197fef764642223ef9f4444c903d51aee9b544a7be8bc007fef6b7b00d136
+    image: cgr.dev/chainguard/minio@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY:-researchsphere}
@@ -78,7 +78,7 @@ services:
   # and is kept in the minio volume. MINIO_CORS_ALLOW_ORIGINS overrides the list.
   minio-init:
     profiles: [init]
-    image: cgr.dev/chainguard/minio@sha256:cff197fef764642223ef9f4444c903d51aee9b544a7be8bc007fef6b7b00d136
+    image: cgr.dev/chainguard/minio@sha256:b76ffa2ab2e8ce1e2616995370c6c512c8acca40643f3c4240be6b1a67ae504c
     depends_on:
       minio:
         condition: service_healthy
