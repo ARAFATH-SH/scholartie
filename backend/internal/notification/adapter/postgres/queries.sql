@@ -142,3 +142,15 @@ WHERE n.user_id = @user_id AND n.read_at IS NULL
   AND (n.actor_id IS NULL OR EXISTS (
       SELECT 1 FROM users a
       WHERE a.id = n.actor_id AND a.email_verified_at IS NOT NULL AND a.suspended_at IS NULL));
+
+-- name: DeleteOldReadNotifications :execrows
+-- Retention (decision 2026-11-02; slice 29.4): read notifications created at or before @cutoff
+-- (90 days ago), oldest first, a batch at a time.
+DELETE FROM notifications
+WHERE id IN (
+    SELECT id FROM notifications
+    WHERE read_at IS NOT NULL AND created_at <= @cutoff::timestamptz
+    ORDER BY created_at
+    LIMIT @max_rows
+    FOR UPDATE SKIP LOCKED
+);

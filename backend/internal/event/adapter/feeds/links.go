@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ARAFATH-SH/researchsphere/backend/internal/event/domain"
+	"github.com/ARAFATH-SH/researchsphere/backend/internal/platform/safehttp"
 )
 
 // Defaults of a link check.
@@ -33,7 +34,7 @@ type LinkConfig struct {
 
 // Links checks that a journal homepage answers over https (docs/decisions.md, 2026-11-24):
 // a HEAD request (a GET when HEAD is not allowed) with a short timeout, at most 5 redirects
-// that all stay https, never to a private, loopback or link-local address.
+// that all stay https, only to port 443 on a public address (safehttp's address rules).
 type Links struct {
 	http      *http.Client
 	userAgent string
@@ -45,17 +46,15 @@ var _ domain.LinkChecker = (*Links)(nil)
 // errNotHTTPS: a redirect left https.
 var errNotHTTPS = errors.New("redirect away from https")
 
-// errPrivate: the address is not on the public internet.
+// errPrivate: the address is not on the public internet, or the port is not https's.
 var errPrivate = errors.New("address is not public")
 
-// cgnat is the carrier-grade NAT range, private in practice.
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
-
-// publicAddr says whether an address may be checked.
-func publicAddr(a netip.Addr) bool {
-	a = a.Unmap()
-	return a.IsValid() && !a.IsLoopback() && !a.IsPrivate() && !a.IsLinkLocalUnicast() && !a.IsLinkLocalMulticast() &&
-		!a.IsInterfaceLocalMulticast() && !a.IsMulticast() && !a.IsUnspecified() && !cgnat.Contains(a)
+// dialAllowed says whether a check may connect to address: https's port 443 on an address
+// safehttp allows (public unicast only: no private, loopback, link-local, metadata,
+// documentation, benchmarking, reserved, NAT64 or 6to4 address that leads to one; slice 29.3).
+func dialAllowed(address string) bool {
+	ap, err := netip.ParseAddrPort(address)
+	return err == nil && ap.Port() == 443 && safehttp.AddrAllowed(ap.Addr())
 }
 
 // NewLinks returns a LinkChecker.
@@ -72,8 +71,7 @@ func NewLinks(cfg LinkConfig) *Links {
 		// Checked on the address actually dialled, after DNS: a name that resolves to a
 		// private address is refused too.
 		dialer.Control = func(_, address string, _ syscall.RawConn) error {
-			ap, err := netip.ParseAddrPort(address)
-			if err != nil || !publicAddr(ap.Addr()) {
+			if !dialAllowed(address) {
 				return errPrivate
 			}
 			return nil

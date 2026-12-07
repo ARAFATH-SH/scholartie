@@ -19,8 +19,9 @@ const PasswordResetTTL = time.Hour
 // that the reply never shows whether an address is registered, it returns nil for
 // unknown addresses and when anything fails; failures are logged (FR-2.4). A
 // suspended account gets no email and the same nil (FR-3.4). Only a malformed address
-// gives ErrInvalidEmail.
-func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
+// gives ErrInvalidEmail. from is the client's address, empty when unknown: over a NFR-8.4
+// limit no link is made or sent, older links keep working, and the reply is the same.
+func (s *Service) RequestPasswordReset(ctx context.Context, email, from string) error {
 	email, err := normalizeEmail(email)
 	if err != nil {
 		return err
@@ -36,6 +37,9 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	}
 	if user.Suspended(s.now()) {
 		s.logger.InfoContext(ctx, "password reset not sent: account suspended", slog.String("user_id", user.ID))
+		return nil
+	}
+	if !s.mayMail(ctx, "password reset", user.Email, from) {
 		return nil
 	}
 

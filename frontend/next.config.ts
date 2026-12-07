@@ -5,9 +5,10 @@ import type { NextConfig } from "next";
 // requests. `next build` fixes the value at build time.
 const apiUrl = (process.env.API_URL ?? "http://localhost:8080").replace(/\/+$/, "");
 
+// No cacheComponents or partial prerendering: every page renders per request so that the
+// Content-Security-Policy's nonce reaches Next.js's scripts (src/proxy.ts, slice 29.3); a
+// prerendered static shell could not carry it.
 const nextConfig: NextConfig = {
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {

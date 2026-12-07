@@ -140,6 +140,48 @@ command. Before the release that applies it:
   keeps the records; those projects show "no PDF" until they compile again. Development ran it
   on 2026-11-23 with `before=2026-11-23T21:10:27+06:00` (`docs/decisions.md`).
 
+## Client addresses behind proxies (slice 29.3)
+
+The per-address limits (NFR-8.3: 10 requests a minute on register, login, password reset and
+resend verification; NFR-8.4: verification and reset emails per sender) need the client's
+real address. Set `TRUSTED_PROXIES` on the API to the networks of the proxies you run in front
+of it, and only those:
+
+- The Next.js server forwards `/api/v1` but adds no `X-Forwarded-For` and passes on a header
+  the client sent unchanged. Listing it alone would let any client choose its address.
+- So put a reverse proxy (the one that ends TLS, NFR-5) in front of the web server that
+  **appends** the client's address (nginx: `proxy_set_header X-Forwarded-For
+  $proxy_add_x_forwarded_for;`, Caddy does it by default), and list both that proxy and the
+  Next.js server. The API takes the right-most address that is not a listed proxy.
+- With `TRUSTED_PROXIES` empty, every request through the web server counts as the web
+  server's address: all users then share one limit of 10 a minute. Do not deploy that way.
+
+Also set on the web server: `APP_BASE_URL` (https adds HSTS and `upgrade-insecure-requests` to
+the pages) and `STORAGE_ORIGIN`, the scheme, host and port of the presigned storage URLs (the
+API's `S3_ENDPOINT`), which the pages' Content-Security-Policy allows for images and uploads.
+Without it the policy allows only `http://127.0.0.1:9000` and figures and photos do not load.
+
+## Backups (NFR-14, slice 29.4)
+
+`make backup` writes `backups/<UTC time>/` (git-ignored): `db.dump` (`pg_dump -Fc`, taken in
+an exported snapshot), `bucket/` (a mirror of `S3_BUCKET`, with the `mc` client of the pinned
+MinIO image) and `manifest.txt` (the migration version and every table's exact row count, read
+in the same snapshot, and the number of objects). `make restore-test` restores the newest
+backup (or `dir=backups/<time>`) into a scratch database, `researchsphere_restore_test`,
+compares the version and every count with the manifest, and drops it, also after a failure. Both
+refuse `APP_ENV=production`.
+
+What is not done yet, because it depends on the hosting decision (SRS 8.2), so NFR-14 stays
+partial:
+
+- **Schedule:** daily backups kept 7 days and monthly ones kept 12 months need a scheduler on
+  the host (a systemd timer or cron running `make backup`, then a copy off the machine and a
+  pruning step), or the managed database's own backups and the bucket's versioning.
+- **Off-site copy:** a backup on the same disk is not a backup; copy each folder to storage
+  in another place (another bucket or provider) and encrypt it there.
+- **Restore drill:** run `make restore-test` against a recent copy at least monthly and after
+  every migration that rewrites data.
+
 ## Adding a step
 
 A slice that needs a one-off step after its migration adds a row here, a `make` target that

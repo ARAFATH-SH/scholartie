@@ -16,6 +16,7 @@ import (
 	compileredis "github.com/ARAFATH-SH/researchsphere/backend/internal/compile/adapter/redis"
 	compiledomain "github.com/ARAFATH-SH/researchsphere/backend/internal/compile/domain"
 	compileusecase "github.com/ARAFATH-SH/researchsphere/backend/internal/compile/usecase"
+	embeddingdomain "github.com/ARAFATH-SH/researchsphere/backend/internal/embedding/domain"
 	"github.com/ARAFATH-SH/researchsphere/backend/internal/platform/config"
 	"github.com/ARAFATH-SH/researchsphere/backend/internal/platform/postgres"
 	"github.com/ARAFATH-SH/researchsphere/backend/internal/platform/storage"
@@ -147,4 +148,19 @@ func (e compileEvents) CompileUpdated(ctx context.Context, j compiledomain.Job, 
 			e.events.hub.Send(ctx, userID, ev)
 		}
 	})
+}
+
+// compileTallies gives the embedding module's admin statistics the compile counts (FR-15.4).
+type compileTallies struct {
+	compiles *compileusecase.Service
+}
+
+var _ embeddingdomain.CompileTallies = compileTallies{}
+
+func (c compileTallies) CompileLast24h(ctx context.Context) (embeddingdomain.CompileTally, error) {
+	t, err := c.compiles.Last24h(ctx)
+	if err != nil {
+		return embeddingdomain.CompileTally{}, err
+	}
+	return embeddingdomain.CompileTally{Succeeded: t.Succeeded, Failed: t.Failed, Cancelled: t.Cancelled}, nil
 }

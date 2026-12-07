@@ -529,37 +529,34 @@ WHERE p.body ILIKE @pattern::text
                   WHERE (b.blocker_id = p.author_id AND b.blocked_id = @viewer_id::uuid)
                      OR (b.blocker_id = @viewer_id::uuid AND b.blocked_id = p.author_id));
 
--- name: SetPostHNSWIterativeScan :exec
--- Lets the nearest-neighbour index keep scanning when the visibility rule filters out most
--- candidates. Local to the transaction.
-SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true);
-
--- name: SetPostHNSWEfSearch :exec
-SELECT set_config('hnsw.ef_search', @ef_search::text, true);
-
 -- name: SemanticPostIDs :many
 -- The lim visible posts whose embedding is closest in cosine distance to the query vector,
--- among embeddings of the query's model, through post_embeddings_hnsw_idx (AI-5.3). Only the
--- distance orders them, then the ID.
-WITH cand AS MATERIALIZED (
+-- among embeddings of the query's model (AI-5.3). Only the distance orders them, then the ID.
+-- A viewer sees only their own and their connections' posts, a small share of all posts, so
+-- the visible posts are found first (posts_author_idx) and every one is ranked exactly. The
+-- nearest-neighbour index would rank the whole site's posts and drop nearly all of them: with
+-- iterative scan it walked most of the index per search (111 ms mean under make loadtest,
+-- 2026-12-07), and without it a search found nothing. docs/performance.md.
+WITH authors AS (
+    SELECT @viewer_id::uuid AS id
+    UNION
+    SELECT CASE WHEN c.requester_id = @viewer_id::uuid THEN c.receiver_id ELSE c.requester_id END
+    FROM connections c
+    WHERE c.status = 'accepted' AND (c.requester_id = @viewer_id::uuid OR c.receiver_id = @viewer_id::uuid)
+), visible AS MATERIALIZED (
     SELECT e.post_id, (e.embedding <=> CAST(@embedding::text AS vector))::float8 AS distance
-    FROM post_embeddings e
-    JOIN posts p ON p.id = e.post_id
-    JOIN users a ON a.id = p.author_id
+    FROM authors au
+    JOIN users a ON a.id = au.id
+    JOIN posts p ON p.author_id = au.id
+    JOIN post_embeddings e ON e.post_id = p.id
     WHERE e.model = @model::text
       AND p.deleted_at IS NULL AND p.removed_at IS NULL
       AND a.email_verified_at IS NOT NULL AND (a.suspended_at IS NULL OR a.suspended_until <= now())
-      AND (p.author_id = @viewer_id::uuid
-           OR EXISTS (SELECT 1 FROM connections c WHERE c.status = 'accepted'
-                      AND ((c.requester_id = p.author_id AND c.receiver_id = @viewer_id::uuid)
-                           OR (c.requester_id = @viewer_id::uuid AND c.receiver_id = p.author_id))))
       AND NOT EXISTS (SELECT 1 FROM blocks b
                       WHERE (b.blocker_id = p.author_id AND b.blocked_id = @viewer_id::uuid)
                          OR (b.blocker_id = @viewer_id::uuid AND b.blocked_id = p.author_id))
-    ORDER BY e.embedding <=> CAST(@embedding::text AS vector)
-    LIMIT @lim
 )
-SELECT post_id FROM cand ORDER BY distance, post_id;
+SELECT post_id FROM visible ORDER BY distance, post_id LIMIT @lim;
 
 -- ---------------------------------------------------------------------------
 -- Post attachments (FR-8.7) and link previews (FR-8.8); docs/decisions.md 2026-12-03.

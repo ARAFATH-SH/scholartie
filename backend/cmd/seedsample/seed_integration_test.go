@@ -215,6 +215,49 @@ func TestSeedProjects(t *testing.T) {
 	}
 }
 
+// -posts gives each sample profile its generated posts once, queued at low priority; a second
+// run adds none, and the purge deletes them with their authors.
+func TestSeedPosts(t *testing.T) {
+	pool := testenv.DB(t)
+	ctx := t.Context()
+	g := testGenerator(t, defaultSeed)
+	seedTo(t, pool, g, 30)
+	ids, err := existingSamples(ctx, pool, g.seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := 0
+	for seq := range 30 {
+		want += len(g.posts(seq))
+	}
+	now := time.Now().UTC()
+	if err := runPosts(ctx, pool, g, ids, now, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(t, pool, `SELECT count(*) FROM posts`); got != want {
+		t.Fatalf("sample posts = %d, want %d", got, want)
+	}
+	if got := count(t, pool, `SELECT count(*) FROM posts WHERE created_at > $1 OR created_at <= $2`, now, now.Add(-postSpan)); got != 0 {
+		t.Errorf("%d posts dated outside the last %s", got, postSpan)
+	}
+	if got := count(t, pool, `SELECT count(*) FROM embedding_jobs WHERE owner_type = 'post' AND priority = 1`); got != want {
+		t.Errorf("low-priority post jobs = %d, want %d", got, want)
+	}
+	if err := runPosts(ctx, pool, g, ids, now, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(t, pool, `SELECT count(*) FROM posts`); got != want {
+		t.Errorf("a second run left %d posts, want %d", got, want)
+	}
+	auth := authusecase.New(authpg.NewStore(pool), nil, nil, nil, nil, authusecase.Config{}, time.Now, slog.New(slog.DiscardHandler))
+	if _, _, err := purge(ctx, pool, auth, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(t, pool, `SELECT count(*) FROM posts`); got != 0 {
+		t.Errorf("%d posts left after the purge", got)
+	}
+}
+
 // The purge deletes every sample account and nothing else, with the cleanup of the account
 // deletion: a publication shared with a real user stays theirs, the rest go.
 func TestPurgeRemovesOnlySampleAccounts(t *testing.T) {

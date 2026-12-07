@@ -37,7 +37,9 @@ func (e *RateLimitedError) Error() string {
 // Purpose says what a stored file is for. The values match stored_files.purpose.
 type Purpose string
 
-// Purposes of stored files. Only the profile images are served for now.
+// Purposes of the stored files this module keeps: the profile images. Message and post
+// attachments, project figures and compiled PDFs are stored files too, with purposes their
+// own modules own.
 const (
 	PurposePhoto Purpose = "photo"
 	PurposeCover Purpose = "cover"

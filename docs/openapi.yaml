@@ -10,6 +10,16 @@ info:
     request body with a field its schema does not define is refused with 400
     bad_request, and the message names the field.
 
+    Request size: a request body is at most 1 MiB unless its operation documents a larger
+    or smaller cap (uploads, project files, the internal operations). A larger body is
+    refused with 413 `request_too_large` on every operation that takes a body.
+
+    Security headers: every response carries `X-Content-Type-Options: nosniff`,
+    `Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy` that turns off
+    camera, microphone and geolocation, and, unless the operation sets its own (PDFs and
+    files), `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`. HSTS is
+    added when the site is served over https (`APP_BASE_URL`).
+
     Email trust (FR-17.3): a session whose email address is not verified may use only
     its own account (`getCurrentUser`, `changePassword`, `deleteAccount`), read and
     edit its own profile (the `/profiles/me` operations, photo and cover included, but
@@ -94,6 +104,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/AddressRateLimited"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -148,6 +160,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/AddressRateLimited"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -178,6 +192,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/AddressRateLimited"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -219,6 +235,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/AddressRateLimited"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -284,9 +302,12 @@ paths:
             FR-2.7). Every login for it is refused for 15 minutes from the 5th failure, even
             with the right password. Failures for an unknown email address count and lock
             the same way, so the answer does not reveal whether an account exists.
+            Also `rate_limited` when the client address has sent 10 logins in the current
+            minute (NFR-8.3), before the account is looked at; `Retry-After` then gives the
+            seconds until that minute ends.
           headers:
             Retry-After:
-              description: Seconds until the lock ends.
+              description: Seconds until the lock or the address's minute ends.
               schema:
                 type: integer
           content:
@@ -577,7 +598,9 @@ paths:
         the model the AI service has loaded, as `name@revision`, or null when the service does
         not answer within 2 seconds. For each owner type: the stored embeddings, how many of
         them the current model made, the jobs waiting in the queue and the jobs that failed 5
-        times. Nothing here names a user.
+        times, and how many jobs succeeded and gave up in the last 24 hours. `compilesLast24h`
+        counts the compile jobs that ended in the last 24 hours (FR-15.4). The 24 hours are
+        whole hours: the current hour and the 23 before it. Nothing here names a user.
       tags: [admin]
       responses:
         "200":
@@ -9330,7 +9353,7 @@ components:
 
     EmbeddingStats:
       type: object
-      required: [model, ownerTypes]
+      required: [model, ownerTypes, compilesLast24h]
       properties:
         model:
           type: string
@@ -9341,10 +9364,26 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/EmbeddingOwnerStats"
+        compilesLast24h:
+          $ref: "#/components/schemas/CompileTally"
+
+    CompileTally:
+      type: object
+      description: Compile jobs that ended in the last 24 hours (FR-15.4).
+      required: [succeeded, failed, cancelled]
+      properties:
+        succeeded:
+          type: integer
+        failed:
+          type: integer
+          description: Failed, timed out, or lost with their worker.
+        cancelled:
+          type: integer
+          description: Waited in the queue too long and never ran.
 
     EmbeddingOwnerStats:
       type: object
-      required: [ownerType, total, currentModel, queued, failed]
+      required: [ownerType, total, currentModel, queued, failed, succeededLast24h, failedLast24h]
       properties:
         ownerType:
           type: string
@@ -9362,6 +9401,12 @@ components:
         failed:
           type: integer
           description: Owners whose text failed 5 times; they wait for their next change or a rebuild.
+        succeededLast24h:
+          type: integer
+          description: Jobs that finished in the last 24 hours (FR-15.4).
+        failedLast24h:
+          type: integer
+          description: Jobs that gave up after their last attempt in the last 24 hours (FR-15.4).
 
     EmbeddingRebuild:
       type: object
@@ -14196,6 +14241,22 @@ components:
           format: date-time
 
   responses:
+    AddressRateLimited:
+      description: |
+        `rate_limited` (NFR-8.3): the client address has sent 10 requests to this operation
+        in the current minute. Each of register, login, resend verification, password reset
+        request and password reset confirm counts on its own. The address is the direct peer,
+        or the `X-Forwarded-For` address the trusted proxies (`TRUSTED_PROXIES`) report.
+      headers:
+        Retry-After:
+          description: Seconds until the minute ends.
+          required: true
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     PostInvalid:
       description: |
         `bad_request` with `field`: `body` is empty after trimming, too long (5,000 characters

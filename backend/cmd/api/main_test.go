@@ -150,7 +150,15 @@ const testCompileToken = "test-compile-service-token-0123456789" //nolint:gosec 
 const testUnsubscribeSecret = "test-unsubscribe-secret-0123456789ab" //nolint:gosec // test value, not a credential
 
 // testRouter wires the real router and auth middleware to fakes.
-func testRouter() http.Handler {
+func testRouter() http.Handler { return testRouterWith(testSessionAuth()) }
+
+// testSessionAuth is the service token and session check run uses, with the test secrets.
+func testSessionAuth() func(http.Handler) http.Handler {
+	return serviceAndSessionAuth([]byte(testSyncToken), []byte(testCompileToken), httpx.RequireAuth(accesstoken.New([]byte(testSecret), accessTTL), time.Now))
+}
+
+// testRouterWith is testRouter with requireAuth as the routes' middleware.
+func testRouterWith(requireAuth func(http.Handler) http.Handler) http.Handler {
 	up := pingerFunc(func(context.Context) error { return nil })
 	return newRouter(slog.New(slog.DiscardHandler), up, up, up, up, authhttp.NewHandler(okAuth{}, authhttp.CookieConfig{}),
 		profilehttp.NewHandler(profileusecase.New(okProfiles{}, profileusecase.WithDOILookup(profileusecase.DOILookup{
@@ -172,7 +180,7 @@ func testRouter() http.Handler {
 		compilehttp.NewHandler(okCompiles{}),
 		eventhttp.NewHandler(okVenues{}, okSync{}, nil),
 		assistanthttp.NewHandler(okAssistant{}),
-		serviceAndSessionAuth([]byte(testSyncToken), []byte(testCompileToken), httpx.RequireAuth(accesstoken.New([]byte(testSecret), accessTTL), time.Now)))
+		requireAuth)
 }
 
 func TestHealthThroughRouter(t *testing.T) {
@@ -313,7 +321,7 @@ func (okAuth) Register(_ context.Context, in authusecase.RegisterInput) (authuse
 
 func (okAuth) VerifyEmail(context.Context, string) error { return nil }
 
-func (okAuth) ResendVerification(context.Context, string) error { return nil }
+func (okAuth) ResendVerification(context.Context, string, string) error { return nil }
 
 func (okAuth) Login(context.Context, authusecase.LoginInput) (authusecase.LoginResult, error) {
 	now := time.Now()
@@ -342,7 +350,7 @@ func (okAuth) Refresh(context.Context, string) (authusecase.RefreshResult, error
 
 func (okAuth) Logout(context.Context, string) error { return nil }
 
-func (okAuth) RequestPasswordReset(context.Context, string) error { return nil }
+func (okAuth) RequestPasswordReset(context.Context, string, string) error { return nil }
 
 func (okAuth) ResetPassword(context.Context, string, string) error { return nil }
 

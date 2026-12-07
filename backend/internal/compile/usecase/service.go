@@ -160,6 +160,12 @@ func (s *Service) Start(ctx context.Context, userID, projectID string) (domain.J
 	return j, nil
 }
 
+// Last24h counts the compiles that ended in the last 24 hours, for the administrators' page
+// (FR-15.4). The caller checks the role.
+func (s *Service) Last24h(ctx context.Context) (domain.Tally, error) {
+	return s.d.Store.Last24h(ctx)
+}
+
 // Latest is the project's newest compile, for a member (FR-13.2). domain.ErrNotFound for
 // others, domain.ErrNoCompile when there is none.
 func (s *Service) Latest(ctx context.Context, userID, projectID string) (domain.Job, error) {

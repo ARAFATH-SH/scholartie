@@ -102,6 +102,36 @@ func TestAdminRoutesAreGuarded(t *testing.T) {
 	}
 }
 
+// SRS 2.3 and FR-3.3, behaviourally: a verified researcher sending any registered
+// /admin/ route, whatever its method and body, gets exactly the 403 refusal, and an
+// administrator sending the same request never does. A new administration route is
+// covered here the day it is registered.
+func TestEveryAdminRouteRefusesAResearcher(t *testing.T) {
+	router := testRouter()
+	var n int
+	for _, route := range httpserver.Routes() {
+		method, pattern, _ := strings.Cut(route, " ")
+		if !strings.HasPrefix(pattern, httpserver.BaseURL+"/admin/") {
+			continue
+		}
+		n++
+		path := pathParam.ReplaceAllString(pattern, okUserID)
+		t.Run(route, func(t *testing.T) {
+			rec := sendAs(t, router, method, path, strings.NewReader(`{}`), "application/json", string(authz.RoleResearcher))
+			if rec.Code != http.StatusForbidden || rec.Body.String() != forbiddenBody {
+				t.Errorf("researcher: %d %q; want 403 with the FR-3.3 body", rec.Code, rec.Body)
+			}
+			if rec := sendAs(t, router, method, path, strings.NewReader(`{}`), "application/json", string(authz.RoleAdmin)); rec.Body.String() == forbiddenBody {
+				t.Errorf("administrator: refused by the guard (%d)", rec.Code)
+			}
+		})
+	}
+	// The audit of 6 December 2026 counted 28; a lower number means the walk broke.
+	if n < 28 {
+		t.Errorf("walked %d administration routes, want at least 28", n)
+	}
+}
+
 // A request that reached the guard without a matched route pattern is refused, not let
 // through.
 func TestGuardPlatformRefusesUnknownRoute(t *testing.T) {

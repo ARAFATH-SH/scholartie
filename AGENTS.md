@@ -16,6 +16,8 @@ recommendations. One developer builds it in 30 slices over 12 weeks.
   NFR-12) and their latest results. `make eval` rewrites only its marked blocks; keep
   hand-written text outside them. `docs/evaluation/` holds each run's `results-<date>.json`,
   the `baseline.json` the regression check compares with, and the human `judgements.csv`.
+- `docs/performance.md` is the capacity record (slice 29.4): the HTTP load test (`make loadtest`), the pool
+  settings and why, the query fixes, the real-stack editing load test, the machine and how to rerun.
 - `docs/deploy.md` lists the one-off commands to run after a deployment applies certain migrations.
 - `docs/realtime.md` is the WebSocket contract: events, payloads, close codes and what a client
   must do after a reconnect. OpenAPI covers only the upgrade.
@@ -39,6 +41,7 @@ recommendations. One developer builds it in 30 slices over 12 weeks.
 | `ai/` | Internal AI service: embeddings now (`POST /embed`, and `POST /embed-document`, which splits a long text by real tokens and averages; intfloat/multilingual-e5-base, CPU), later matching, search, venue ranking and the writing assistant. Never public: the API calls it with `AI_SERVICE_TOKEN` (`internal/platform/aiclient`) | Python 3.12 with uv, FastAPI, Sentence Transformers |
 | `sync/` | Real-time editing server (slice 22, `docs/sync.md`): one Yjs document per text file; reaches the database only through the API's internal operations (`/api/v1/internal/sync/*` on `INTERNAL_API_ADDR`, `SYNC_SERVICE_TOKEN`) | Node.js 22 (TypeScript run directly), Hocuspocus 4, Yjs, ioredis |
 | `compile/` | Compile worker (slice 23, `docs/compile.md`): claims compile jobs on the API's internal listener (`/api/v1/internal/compile/*`, `COMPILE_SERVICE_TOKEN`) and runs each in its own sandbox container (`compile/image`: TeX Live full, pinned by digest, `FROM scratch` with a minimal `/etc`; every compile runs under `rs-landlock`, which limits it to its project and TeX Live with Landlock ABI 8, and the worker refuses to start without it); holds the Docker socket and no other secret | Go 1.26, standard library only; Docker Engine API; TeX Live 2026, latexmk |
+| `loadtest/` | The HTTP load test of `make loadtest` (`api.js`, k6) and its query report (`top-queries.sql`); results in `docs/performance/` | JavaScript (k6), SQL |
 | `docs/` | SRS, API contract, decisions | Markdown, OpenAPI 3 |
 | `design/` | Reference design: one HTML artboard per screen, desktop and `_m` mobile (not served, not imported) | HTML, CSS |
 
@@ -63,7 +66,7 @@ Run these from the repository root. `make help` prints the current list.
 | `make unadmin email=...` | Set that account back to the researcher role |
 | `make seed-ui-compare` | Create or refresh the fake accounts `npm run ui:compare` signs in with: Compare Alpha and Compare Beta, connected, with about 40 messages over several days and Beta's open report of a message from Alpha, Compare Gamma's pending message request to Alpha, and Compare Admin, an administrator (`@compare.researchsphere.local`). Needs `make migrate` and `UI_COMPARE_PASSWORD`. Refuses a database name ending in `_test`, `APP_ENV=production` and any host but this machine |
 | `make seed-dev` | Create or repair the development accounts `test1@example.com` to `test4@example.com` (researchers) and `admin@example.com` (administrator), all verified, with the password `DEV_SEED_PASSWORD` from `.env`. Running it again resets their password, role and suspension and touches no other account. Needs `make migrate`. Refuses a database name ending in `_test`, `APP_ENV=production` and any host but this machine. The API accepts these addresses only while `TEST_EMAIL_DOMAINS` names `example.com` |
-| `make sample-data` | Load deterministic sample profiles into the development database (slice 16): `n=10000` sets how many there should be (default 1,000), `wait=1` then waits until the running API (`make api`, AI service up) has embedded them all, printing progress. `projects=1` also makes one sample project per 10 sample profiles (slice 19), owned by profile 10k and in its cluster, with its labels in `sample_projects`. `venues=1` also makes 200 fictional venues (slice 24), 10 per cluster, with deadlines from 90 days before the run to 365 after, marked in `sample_venues`. The same command makes the same data (seed 16); a second run tops up to `n` and never duplicates. Accounts are `sample-NNNNN@sample.researchsphere.local`, verified, with the one password `SAMPLE_PASSWORD` from `.env`; their research clusters and tuning/test split are in `sample_profiles`. Needs `make migrate`. Refuses unless `APP_ENV=development`, and refuses a database name ending in `_test` and any host but this machine. Never in production |
+| `make sample-data` | Load deterministic sample profiles into the development database (slice 16): `n=10000` sets how many there should be (default 1,000), `wait=1` then waits until the running API (`make api`, AI service up) has embedded them all, printing progress. `projects=1` also makes one sample project per 10 sample profiles (slice 19), owned by profile 10k and in its cluster, with its labels in `sample_projects`. `venues=1` also makes 200 fictional venues (slice 24), 10 per cluster, with deadlines from 90 days before the run to 365 after, marked in `sample_venues`. `posts=1` also gives each sample profile 0 to 3 posts in its cluster's words (about 15,000 for 10,000 profiles, dated over the last 30 days, slice 29.4), for the home feed and post search under `make loadtest`; they are ordinary posts, embedded at low priority, and go with their authors. The same command makes the same data (seed 16); a second run tops up to `n` and never duplicates. Accounts are `sample-NNNNN@sample.researchsphere.local`, verified, with the one password `SAMPLE_PASSWORD` from `.env`; their research clusters and tuning/test split are in `sample_profiles`. Needs `make migrate`. Refuses unless `APP_ENV=development`, and refuses a database name ending in `_test` and any host but this machine. Never in production |
 | `make sample-purge` | Delete every sample account (a `sample_profiles` row and an address at `sample.researchsphere.local`, both) through the account deletion of FR-2.8, one transaction each, then every sample venue (a `sample_venues` row) for good; touches no other account or venue |
 | `make sample-venues-purge` | Delete only the sample venues (a `sample_venues` row) for good, with their embeddings and embedding jobs; keeps every sample account and project. Same refusals as `make sample-data` |
 | `make purge-unverified` | Run the FR-17.4 purge once now, with the `.env` settings: delete the accounts still unverified `UNVERIFIED_ACCOUNT_DAYS` (7) after sign-up, except those at `TEST_EMAIL_DOMAINS` outside production, and log what it deleted. The API also runs it every hour |
@@ -83,6 +86,8 @@ Run these from the repository root. `make help` prints the current list.
 | `make eval-judge-ai [sample=50] [dry_one=1] [force=1]` | Optional AI judge of the judgement sheet: the assistant's model (`ASSISTANT_*`, such as Groq) fills the separate `ai_relevant` column, one call per query or project with its results, at temperature 0, with the sheet's own rubric line; it never touches the human `relevant` column. At most `EVAL_JUDGE_DAILY_LIMIT` (30) lists a UTC day, counting only valid answers, in the sheet (not the users' AI-8.5 limit, no database); a later run judges only the lists still blank. Paced to `EVAL_JUDGE_TOKENS_PER_MINUTE` (8000, Groq's free tier); a 429 waits as the provider asks and is tried up to 3 more times; a failure prints the provider's error code and message. `dry_one=1` judges only q01 and prints the result, writing nothing. `sample=50` first marks about 50 rows as whole random lists (seed 17, `human_sample`) for a person to judge, and works without a model. Refuses production, and `ai_relevant` from another model unless `force=1`, which also redraws a sample |
 | `make eval-judge-score` | Read the judgement sheet and report, kept apart: human-judged search P@10 (English, Bangla, all) and venue P@5 over the lists a person judged whole, AI-judged numbers (labelled "AI-judged, not human") over the lists the AI judge filled, and Cohen's kappa between the two on the results both judged; write the judged block of `docs/evaluation.md` and add the numbers to the newest results file. Refuses an invalid cell or a sheet with nothing judged |
 | `make purge-compile-output before=<time> [apply=1]` | Delete the PDF and the log of every compile that started before `before` (RFC 3339 with its zone, such as `2026-11-23T21:10:27+06:00`): the PDF's `stored_files` row and its object in storage (drained at once), and the log column; the records, status and errors stay. Without `apply=1` it only lists them. Run it after a sandbox fix with the time the fixed image went live, in every environment (`docs/deploy.md`). Reads the API's settings from `.env` |
+| `make backup` | Back up the database (`pg_dump -Fc` in an exported snapshot) and the bucket (a mirror with the MinIO image's `mc`) into `backups/<UTC time>/` (git-ignored), with `manifest.txt`: the migration version, every table's exact row count in the same snapshot and the object count (NFR-14). Refuses `APP_ENV=production`; scheduling and the off-site copy wait for hosting (`docs/deploy.md`, Backups) |
+| `make restore-test [dir=backups/<time>]` | Restore the newest backup (or `dir`) into the scratch database `researchsphere_restore_test`, compare the version and every table's row count and the object count with its manifest, print the restore time, and drop the scratch database, also after a failure. Fails on any difference. Refuses `APP_ENV=production` |
 | `make update-disposable-domains` | Download the latest list of disposable email domains (FR-17.2, CC0) into `backend/internal/auth/adapter/emaildomain/disposable_domains.txt`; review and commit the result |
 | `make api` | Run the API server (needs `make up`; settings from `.env`) |
 | `make web` | Run the web client dev server on port 3000; it forwards `/api/v1` to `API_URL` |
@@ -98,7 +103,8 @@ Run these from the repository root. `make help` prints the current list.
 | `make compile-worker` | Run the compile worker on this host with your Docker (`docs/compile.md`). Needs `make compile-image`, and `make api` with `COMPILE_SERVICE_TOKEN` set (its internal listener on `INTERNAL_API_ADDR`); without a worker every compile answers `compile_unavailable` |
 | `make compile-trace dir=<folder> [main=main.tex] [out=<folder>]` | Development only: compile one project folder in the sandbox under strace (`compile/image/debug`: the sandbox image plus strace, built on demand; the worker's own container settings) and list every path refused (Landlock's EACCES, EROFS), every write outside `/work` and `/tmp`, the writes under `/tmp` by folder and the devices used; `out=` keeps the raw trace, the log and the PDF. Use it when a document fails in the sandbox but not elsewhere. Needs `make compile-image` |
 | `make bench-compile [runs=5]` | Measure NFR-3: compile the 10-page sample paper (`compile/bench/sample`) in the real sandbox and print the times (target under 20 s). Needs `make compile-image` |
-| `make sync-load [seconds=60]` | Measure NFR-2, NFR-10.1 and NFR-12: 10 files x 4 simulated editors typing, against the sync server in its own process and an in-memory fake API; prints update latency and save delay percentiles and fails above p95 1 s, a save over 5 s or a lost edit. Needs `make up`; empties `TEST_REDIS_URL` |
+| `make sync-load [seconds=60] [real=1]` | Measure NFR-2, NFR-10.1 and NFR-12: 10 files x 4 simulated editors typing, against the sync server in its own process and an in-memory fake API; prints update latency and save delay percentiles and fails above p95 1 s, a save over 5 s or a lost edit. Needs `make up`; empties `TEST_REDIS_URL`. `real=1` runs against the running stack instead (slice 29.4): the API started with `TRUSTED_PROXIES=127.0.0.1/32` and `make sync`; 40 sample accounts (from `sample-09000`, `SAMPLE_PASSWORD`) sign in, 10 create a project and invite three editors who accept, every connection takes a real collab ticket, and saves are seen by reading the file through the API every 250 ms; the projects are deleted after, also on failure |
+| `make loadtest [profile=target\|stress] [users=200] [hold=5m] [base=...] [first=1] [tag=name]` | HTTP load test of the running API (slice 29.4, `docs/performance.md`) with k6 in Docker (pinned by digest): each virtual user signs in as its own sample account and runs a mix of home feed, profiles, recommendations, the three searches, notifications, conversations, connections and direct messages, polling the unread counts, with 3 to 8 s of think time. `target` ramps to `users` over 2 minutes and holds for `hold`; `stress` steps 100, 200, 300, 400 and 600 users, 2 minutes each. Fails when an NFR-1 route's p95 reaches 2 s or more than 1% of requests fail (`target` only). Writes `docs/performance/results-<date>-<profile>[-<tag>].json`, `.md` and `-queries.txt` (the top queries from `pg_stat_statements`, reset at the start, with calls per request). Needs `make sample-data n=10000 projects=1 posts=1 wait=1`, the AI service, and the API started with `TRUSTED_PROXIES=127.0.0.1/32` so each user's `X-Forwarded-For` keeps it under the per-address sign-in limit. Refuses unless `APP_ENV=development`; sends real direct messages between sample accounts |
 | `make generate` | Regenerate Go code in `backend/internal/api` and TypeScript types in `frontend/src/lib/api` from `docs/openapi.yaml`, and the sqlc query code in `backend/internal/*/adapter/postgres/sqlcgen` |
 | `make check-generated` | Regenerate and fail if the generated code differs from what is committed |
 | `make test` | Run all tests: `test-prepare`, `test-db`, `test-go`, `test-integration`, `test-web`, `test-ai`, `test-sync` and `test-compile` (needs `make up`) |
@@ -107,6 +113,8 @@ Run these from the repository root. `make help` prints the current list.
 | `make test-go` | Run the backend Go tests (`go test -race`); needs no database |
 | `make test-integration` | Run the Go repository tests and the end-to-end tests in `cmd/api` (build tag `integration`) against the test database (`TEST_DATABASE_URL`), Redis DB 15 (`TEST_REDIS_URL`) and MinIO, one package at a time (`-p 1`). Runs `test-prepare` first; needs `make up` |
 | `make test-one pkg=./internal/x/ run=TestName [count=1]` | Run one integration test, or the tests `run` matches (a `go test -run` pattern), with the same settings as `test-integration`: `-race`, `-p 1`, the build tag and the test environment. `pkg` is relative to `backend/`; `count` repeats it to find a flaky test. Runs `test-prepare` first; needs `make up` |
+| `make cover [COVER_MIN=70]` | Measure NFR-11.2: statement coverage of the business logic (the `usecase` and `domain` packages of `backend/internal`, counted across every test binary with `-coverpkg`) with the unit tests (`-race`), print each package and the total, and fail when the total is under `COVER_MIN` percent. Writes `backend/coverage-unit.out` and `.md` (ignored by git); `backend/cmd/coverreport` makes the report. Needs no database |
+| `make cover-integration [COVER_MIN=70]` | The integration tests of `make test-integration`, with the same coverage, merged with `make cover`'s profile when it exists (block by block: run by either counts) and checked against `COVER_MIN`. Writes `backend/coverage-integration.out` and `coverage-combined.md`. Runs `test-prepare` first; needs `make up` |
 | `make test-web` | Run the frontend tests (Jest) |
 | `make test-ai` | Run the AI service tests (pytest) with a stub model: no torch, no model download (needs uv) |
 | `make test-sync` | Run the sync server tests (`node:test`): real Hocuspocus servers and providers against Redis `TEST_REDIS_URL` (never DB 0 or `REDIS_URL`'s; emptied) and an in-memory fake of the API's internal operations; one suite restarts the server as a child process. Needs `make up` and `cd sync && npm ci` |
@@ -118,6 +126,7 @@ Run these from the repository root. `make help` prints the current list.
 | `make lint-ai` | Run ruff (lint and format check) for the AI service |
 | `make lint-sync` | Run ESLint and the TypeScript type check for the sync server |
 | `make lint-compile` | Run golangci-lint for the compile worker (`compile/.golangci.yml`) |
+| `make audit` | Run every vulnerability scan (slice 29.3): `audit-go` and `audit-compile` (govulncheck, pinned), `audit-web` and `audit-sync` (`npm audit` of the production packages; high and critical fail), `audit-ai` (pip-audit of `ai/uv.lock` with the model extra). Each runs alone too; CI runs each in its folder's job |
 
 The frontend and sync targets need their packages: run `cd frontend && npm ci` and
 `cd sync && npm ci` once, and again after their `package-lock.json` changes. When a slice adds a command to the Makefile, add it to this
@@ -128,24 +137,33 @@ CI (`.github/workflows/ci.yml`) runs on every pull request to `main` and every p
 `docs/**`, `design/**` or Markdown files (never `docs/openapi.yaml`), every other job shows as
 skipped. Next, in parallel, the fast checks lint and test each of `backend/`, `frontend/`,
 `ai/`, `sync/` and `compile/` once that folder has its manifest (`go.mod`, `package.json`,
-`pyproject.toml`, `package.json`, `go.mod`); the sync job runs its tests against a Redis service container. The
-backend job also fails when the code generated from `docs/openapi.yaml` is not up to date; the
+`pyproject.toml`, `package.json`, `go.mod`); each also runs its folder's vulnerability scan (`make audit-go`,
+`audit-web`, `audit-ai`, `audit-sync`, `audit-compile`), and the Go jobs fail unless they build with
+the `toolchain` release `go.mod` names; the sync job runs its tests against a Redis service container. The
+backend job also fails when the code generated from `docs/openapi.yaml` is not up to date, and runs
+its tests through `make cover`, which fails when business-logic coverage is under 70% (NFR-11.2); the
+table goes to the job summary and the profile to the `coverage-go-unit` artifact. The
 frontend job runs `npm ci`, checks that the generated API types are up to date, then runs lint,
-type check, tests and a production build. Only when they pass does the stack job start
+type check, tests with coverage (reported in the job summary and the `coverage-frontend` artifact,
+not enforced) and a production build. Only when they pass does the stack job start
 PostgreSQL, Redis, Mailpit and MinIO (`make up CLAMAV=0 AI=0`), run `make check`, apply all
 migrations, undo them, check that nothing is left, apply them again, prepare the test database
-(`make test-prepare`) and run `make test-db` and the Go repository tests (`make test-integration`).
+(`make test-prepare`) and run `make test-db` and the Go repository tests through `make cover-integration`, which
+adds the backend job's unit profile and fails when the combined coverage is under 70% (artifact
+`coverage-go-combined`).
+Dependabot (`.github/dependabot.yml`) opens weekly update pull requests for Go, npm, uv, Docker,
+Docker Compose and GitHub Actions, minor and patch grouped per ecosystem, 14 days after a release.
 A separate workflow, `.github/workflows/eval.yml` (`AI evaluation`), runs `make eval` on freshly
 built sample data only when started by hand (about two hours of CPU) and keeps the results JSON as
 an artifact; it adds no status check. The `clamav` job scans the EICAR string with a real clamd only on push to `main`, nightly and
-by hand. The `ai` job tests the AI service with a stub model; the `ai-model` job builds its
+by hand. The `e2e` job (`E2E (chrome)`, `E2E (firefox)`; NFR-7, slice 29.4) runs nightly and by hand only: it starts the stack without ClamAV or the AI service, migrates, runs `make seed-dev`, starts the API, `make sync` and a production build of the web client, and runs `npm run e2e:collab` and `e2e:csp` with `E2E_BROWSER` set (Firefox from `npx playwright-core install --with-deps firefox`); with no compile worker the PDF step is skipped and said so. About 15 minutes a browser, so about 30 runner-minutes a night; not a required check. The `ai` job tests the AI service with a stub model; the `ai-model` job builds its
 image, downloads the real model and runs `ai/scripts/smoke.py` only nightly and by hand. The
 `compile-sandbox` job builds the TeX Live sandbox image (cached by the hash of `compile/image`)
 and runs `make test-compile-sandbox`'s tests and the NFR-3 benchmark nightly, by hand, and on
 pull requests and pushes that change `compile/` or the API's compile code. The
 job names (`Detect`, `Backend (Go)`, `Frontend (Node.js)`, `AI (Python, uv)`,
 `Sync (Node.js)`, `Compile (Go)`, `Compile sandbox (TeX Live)`, `Stack (integration)`,
-`ClamAV (EICAR)`, `AI model (e5)`) are the status check names branch protection uses:
+`ClamAV (EICAR)`, `AI model (e5)`, `E2E (chrome)`, `E2E (firefox)`) are the status check names branch protection uses:
 do not rename them.
 
 ## Rules
@@ -257,6 +275,14 @@ do not rename them.
   `make web`) opens main.tex of a throwaway project in five Chrome contexts, four editors typing at
   once and a viewer, checks that every text matches, the viewer cannot type and an edit reaches the
   others within 1 s (NFR-2), and deletes the project after, also when a check fails.
+  `cd frontend && npm run e2e:csp` (needs `make seed-dev`, `make api`, `make sync`, and for the PDF
+  step `make compile-worker`; run it against `npm run build && npm start` for the production policy,
+  or `make web`) tours the signed-out, signed-in and administrator pages, the live editor, a figure
+  upload, a post image and a compile with the PDF viewer, and fails on any Content-Security-Policy
+  violation or a page without the nonce policy; `e2e:collab` and `e2e:figures` fail on one too.
+  The three scripts run in current Chrome by default; `E2E_BROWSER=firefox` runs them in
+  Playwright's Firefox (NFR-7; install it once with `npx playwright-core install firefox`).
+  Every sign-in counts toward the 10 a minute per address (NFR-8.3): wait a minute between runs.
 - **Database version:** the API refuses to start on a database whose migrations are not all
   applied (`requiredSchemaVersion` in `backend/cmd/api/schema.go`; a test keeps it equal to the
   newest file in `backend/db/migrations`, so a new migration raises it).

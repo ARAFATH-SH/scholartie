@@ -7,6 +7,7 @@
 backend/bin/
 *.test
 *.out
+backend/coverage-*.md
 
 # Node
 node_modules/
@@ -28,3 +29,6 @@ CLAUDE.local.md
 
 # Logs
 *.log
+
+# Local backups (make backup, NFR-14)
+/backups/

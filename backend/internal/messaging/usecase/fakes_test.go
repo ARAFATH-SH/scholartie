@@ -28,6 +28,9 @@ type fakeStore struct {
 	duplicateAdd  bool // AddMessage reports a client ID used by a racing send
 	calls         []string
 	versions      []domain.MessageVersion
+	purgeCutoffs  []time.Time // cutoffs the history purge used
+	retired       int         // deleted messages' attachments due for the purge
+	failPurge     error
 	clock         func() time.Time // the time of edits and deletions
 	onLockMessage func()           // runs inside LockOwnMessage, for a change that commits meanwhile
 	onLockConv    func()           // runs inside LockConversation, for a change that commits meanwhile

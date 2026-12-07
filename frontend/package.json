@@ -12,7 +12,8 @@
     "generate": "openapi-typescript ../docs/openapi.yaml --output src/lib/api/schema.gen.ts",
     "ui:compare": "node scripts/ui-compare.mjs",
     "e2e:figures": "node scripts/e2e-figure-upload.mjs",
-    "e2e:collab": "node scripts/e2e-collab.mjs"
+    "e2e:collab": "node scripts/e2e-collab.mjs",
+    "e2e:csp": "node scripts/e2e-csp.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.1",
@@ -23,7 +24,7 @@
     "@codemirror/view": "^6.43.15",
     "@hocuspocus/provider": "4.8.0",
     "@lezer/highlight": "^1.2.5",
-    "next": "16.4.3",
+    "next": "16.4.6",
     "openapi-fetch": "^0.17.0",
     "pdfjs-dist": "6.5.438",
     "react": "19.3.0",
@@ -41,7 +42,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
     "openapi-typescript": "^7.13.0",

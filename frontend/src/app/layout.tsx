@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { connection } from "next/server";
 
 import { DevApiStatus } from "@/features/health/dev-api-status";
 
@@ -26,7 +27,11 @@ export const metadata: Metadata = {
 // The root layout holds only the document. The (public) and (app) route groups add the
 // signed-out top bar or the signed-in shell (docs/ui-guidelines.md). The page is white, as
 // in design/screens; cards stand out by their border and shadow-card.
-export default function RootLayout({ children }: LayoutProps<"/">) {
+//
+// Every page renders per request: the Content-Security-Policy's nonce (src/proxy.ts) is new
+// each time, and Next.js can put it on its scripts only while rendering (slice 29.3).
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  await connection();
   return (
     <html lang="en" className={`${sourceSans.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-rs-surface text-rs-text">

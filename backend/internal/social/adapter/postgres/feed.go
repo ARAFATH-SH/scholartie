@@ -18,10 +18,6 @@ import (
 	"github.com/ARAFATH-SH/researchsphere/backend/internal/social/domain"
 )
 
-// HybridEfSearch is the HNSW candidate list size of a meaning search, as in researcher and
-// project search.
-const HybridEfSearch = 100
-
 // FeedStore implements domain.FeedStore. Writes run in the transaction the context carries.
 type FeedStore struct {
 	pool *pgxpool.Pool
@@ -718,25 +714,13 @@ func (s *FeedStore) KeywordCandidates(ctx context.Context, viewerID, q string, l
 	return strs(ids), nil
 }
 
-// MeaningCandidates runs in a transaction of its own, so the HNSW settings stay local to it.
+// MeaningCandidates ranks the posts the viewer may see by meaning, exactly (SemanticPostIDs).
 func (s *FeedStore) MeaningCandidates(ctx context.Context, viewerID string, v domain.QueryVector, limit int) ([]string, error) {
 	viewer, ok := parseUUID(viewerID)
 	if !ok {
 		return nil, nil
 	}
-	var ids []pgtype.UUID
-	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		q := sqlcgen.New(tx)
-		if err := q.SetPostHNSWIterativeScan(ctx); err != nil {
-			return err
-		}
-		if err := q.SetPostHNSWEfSearch(ctx, strconv.Itoa(HybridEfSearch)); err != nil {
-			return err
-		}
-		var err error
-		ids, err = q.SemanticPostIDs(ctx, sqlcgen.SemanticPostIDsParams{Embedding: vectorText(v.Values), Model: v.Model, ViewerID: viewer, Lim: clamp(limit)})
-		return err
-	})
+	ids, err := sqlcgen.New(s.pool).SemanticPostIDs(ctx, sqlcgen.SemanticPostIDsParams{Embedding: vectorText(v.Values), Model: v.Model, ViewerID: viewer, Lim: clamp(limit)})
 	if err != nil {
 		return nil, fmt.Errorf("list meaning candidates: %w", err)
 	}

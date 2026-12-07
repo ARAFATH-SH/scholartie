@@ -16,7 +16,7 @@ const newPassword = "new password 1"
 func resetRequested(t *testing.T, e *env, email string) string {
 	t.Helper()
 	before := len(e.mailer.resets)
-	if err := e.svc.RequestPasswordReset(context.Background(), email); err != nil {
+	if err := e.svc.RequestPasswordReset(context.Background(), email, ""); err != nil {
 		t.Fatalf("RequestPasswordReset() error = %v", err)
 	}
 	if len(e.mailer.resets) != before+1 {
@@ -27,7 +27,7 @@ func resetRequested(t *testing.T, e *env, email string) string {
 
 func TestRequestPasswordResetUnknownEmail(t *testing.T) {
 	e := newEnv()
-	if err := e.svc.RequestPasswordReset(context.Background(), "nobody@example.org"); err != nil {
+	if err := e.svc.RequestPasswordReset(context.Background(), "nobody@example.org", ""); err != nil {
 		t.Fatalf("RequestPasswordReset() error = %v, want nil, as for a registered address", err)
 	}
 	if len(e.mailer.resets) != 0 || len(e.store.tokens) != 0 {
@@ -37,7 +37,7 @@ func TestRequestPasswordResetUnknownEmail(t *testing.T) {
 
 func TestRequestPasswordResetMalformedEmail(t *testing.T) {
 	e := newEnv()
-	if err := e.svc.RequestPasswordReset(context.Background(), "not an address"); !errors.Is(err, domain.ErrInvalidEmail) {
+	if err := e.svc.RequestPasswordReset(context.Background(), "not an address", ""); !errors.Is(err, domain.ErrInvalidEmail) {
 		t.Fatalf("RequestPasswordReset() error = %v, want ErrInvalidEmail", err)
 	}
 }
@@ -91,7 +91,7 @@ func TestRequestPasswordResetFailuresLookTheSame(t *testing.T) {
 	t.Run("store lookup fails", func(t *testing.T) {
 		e := newEnv()
 		e.store.failFind = errors.New("database down")
-		if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org"); err != nil {
+		if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org", ""); err != nil {
 			t.Fatalf("error = %v, want nil", err)
 		}
 	})
@@ -99,7 +99,7 @@ func TestRequestPasswordResetFailuresLookTheSame(t *testing.T) {
 		e := newEnv()
 		verifiedUser(t, e, "ada@example.org")
 		e.store.failTx = errors.New("database down")
-		if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org"); err != nil {
+		if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org", ""); err != nil {
 			t.Fatalf("error = %v, want nil", err)
 		}
 		if len(e.mailer.resets) != 0 {
@@ -110,7 +110,7 @@ func TestRequestPasswordResetFailuresLookTheSame(t *testing.T) {
 		e := newEnv()
 		verifiedUser(t, e, "ada@example.org")
 		e.mailer.err = errors.New("smtp down")
-		if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org"); err != nil {
+		if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org", ""); err != nil {
 			t.Fatalf("error = %v, want nil", err)
 		}
 		if !strings.Contains(e.logs.String(), "send password reset email") {

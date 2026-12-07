@@ -2429,6 +2429,16 @@ type CompileSkippedFileReason string
 // after 60 seconds (FR-13.5). `cancelled`: no worker took it within 5 minutes.
 type CompileStatus string
 
+// CompileTally Compile jobs that ended in the last 24 hours (FR-15.4).
+type CompileTally struct {
+	// Cancelled Waited in the queue too long and never ran.
+	Cancelled int `json:"cancelled"`
+
+	// Failed Failed, timed out, or lost with their worker.
+	Failed    int `json:"failed"`
+	Succeeded int `json:"succeeded"`
+}
+
 // Connection A connection (FR-7.4). The person fields describe the other user of the
 // connection; `connectionStatus` and `connectionRequestId` are the caller's own link
 // with that user, which on another user's list may be anything, `self` included.
@@ -2767,11 +2777,17 @@ type EmbeddingOwnerStats struct {
 	// Failed Owners whose text failed 5 times; they wait for their next change or a rebuild.
 	Failed int `json:"failed"`
 
+	// FailedLast24h Jobs that gave up after their last attempt in the last 24 hours (FR-15.4).
+	FailedLast24h int `json:"failedLast24h"`
+
 	// OwnerType What the embeddings belong to. A later slice adds post.
 	OwnerType EmbeddingOwnerStatsOwnerType `json:"ownerType"`
 
 	// Queued Owners waiting to be embedded, failed ones not counted.
 	Queued int `json:"queued"`
+
+	// SucceededLast24h Jobs that finished in the last 24 hours (FR-15.4).
+	SucceededLast24h int `json:"succeededLast24h"`
 
 	// Total Stored embeddings.
 	Total int `json:"total"`
@@ -2788,6 +2804,9 @@ type EmbeddingRebuild struct {
 
 // EmbeddingStats defines model for EmbeddingStats.
 type EmbeddingStats struct {
+	// CompilesLast24h Compile jobs that ended in the last 24 hours (FR-15.4).
+	CompilesLast24h CompileTally `json:"compilesLast24h"`
+
 	// Model The AI service's model as `name@revision`; null when it does not answer.
 	//
 	// Example: intfloat/multilingual-e5-base@d128750597153bb5987e10b1c3493a34e5a4502a
@@ -6012,6 +6031,9 @@ type WarningId = string
 
 // AccountSuspendedOrForbidden The shape of every error response (SRS 5.3).
 type AccountSuspendedOrForbidden = Error
+
+// AddressRateLimited The shape of every error response (SRS 5.3).
+type AddressRateLimited = Error
 
 // AssistantForbidden The shape of every error response (SRS 5.3).
 type AssistantForbidden = Error
@@ -14904,6 +14926,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 type AccountSuspendedOrForbiddenJSONResponse Error
 
+type AddressRateLimitedResponseHeaders struct {
+	RetryAfter int
+}
+type AddressRateLimitedJSONResponse struct {
+	Body Error
+
+	Headers AddressRateLimitedResponseHeaders
+}
+
 type AssistantForbiddenJSONResponse Error
 
 type AssistantLimitReachedResponseHeaders struct {
@@ -18363,6 +18394,21 @@ func (response ConfirmPasswordReset403JSONResponse) VisitConfirmPasswordResetRes
 	return err
 }
 
+type ConfirmPasswordReset429JSONResponse struct{ AddressRateLimitedJSONResponse }
+
+func (response ConfirmPasswordReset429JSONResponse) VisitConfirmPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ConfirmPasswordReset500JSONResponse struct{ InternalErrorJSONResponse }
 
 func (response ConfirmPasswordReset500JSONResponse) VisitConfirmPasswordResetResponse(w http.ResponseWriter) error {
@@ -18403,6 +18449,21 @@ func (response RequestPasswordReset400JSONResponse) VisitRequestPasswordResetRes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestPasswordReset429JSONResponse struct{ AddressRateLimitedJSONResponse }
+
+func (response RequestPasswordReset429JSONResponse) VisitRequestPasswordResetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -18533,6 +18594,21 @@ func (response RegisterUser409JSONResponse) VisitRegisterUserResponse(w http.Res
 	return err
 }
 
+type RegisterUser429JSONResponse struct{ AddressRateLimitedJSONResponse }
+
+func (response RegisterUser429JSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RegisterUser500JSONResponse struct{ InternalErrorJSONResponse }
 
 func (response RegisterUser500JSONResponse) VisitRegisterUserResponse(w http.ResponseWriter) error {
@@ -18573,6 +18649,21 @@ func (response ResendVerification400JSONResponse) VisitResendVerificationRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResendVerification429JSONResponse struct{ AddressRateLimitedJSONResponse }
+
+func (response ResendVerification429JSONResponse) VisitResendVerificationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }

@@ -2,15 +2,15 @@
 // against the running dev servers: the workspace page, the API's start and complete calls, the
 // presigned POST straight to MinIO (CORS included), the malware scan and the lossless EXIF
 // removal. It uploads a JPEG whose name has spaces, the same JPEG again (it must get "-2") and
-// a PDF, then deletes what it uploaded.
+// a PDF, then deletes what it uploaded. Any Content-Security-Policy violation fails it.
 //
 //   make up && make migrate && make api && make web      (in their own terminals)
 //   cd frontend && E2E_EMAIL=... E2E_PASSWORD=... npm run e2e:figures
 //
 // E2E_EMAIL and E2E_PASSWORD default to UI_COMPARE_EMAIL and UI_COMPARE_PASSWORD (make
 // seed-ui-compare); the account must own or edit a project, or E2E_PROJECT_ID names one.
-// E2E_BASE_URL (default http://localhost:3000) and E2E_CHROME (a Chrome binary; default the
-// installed Chrome) are optional. Exits 1 on the first failed check.
+// E2E_BASE_URL (default http://localhost:3000) and E2E_BROWSER (chrome or firefox, browser.mjs)
+// are optional. Exits 1 on the first failed check.
 
 import assert from "node:assert/strict";
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -18,7 +18,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
+import { browserName, launchBrowser } from "./browser.mjs";
+import { watchCsp } from "./csp-watch.mjs";
 
 const frontendDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const baseUrl = (process.env.E2E_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
@@ -59,10 +60,12 @@ async function main() {
   const wantJpeg2 = `whatsapp-image-2026-11-17-at-9.10.25-pm-${stamp}-2.jpeg`;
   const wantPdf = `draft-figure-v2-${stamp}.pdf`;
 
-  const executablePath = process.env.E2E_CHROME;
-  const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
+  const browser = await launchBrowser();
+  console.log(`browser: ${browserName} ${browser.version()}`);
   const context = await browser.newContext();
   const problems = [];
+  // The presigned POST goes to storage: the page policy must allow it (slice 29.3).
+  await watchCsp(context, problems);
   let projectId;
   try {
     const login = await api(context, "POST", "/auth/login", { email, password });

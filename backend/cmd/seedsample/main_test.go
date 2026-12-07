@@ -75,6 +75,9 @@ func TestParseFlags(t *testing.T) {
 	if o, err := parseFlags([]string{"-projects"}); err != nil || !o.projects {
 		t.Errorf("-projects = %+v, %v", o, err)
 	}
+	if o, err := parseFlags([]string{"-posts"}); err != nil || !o.posts || o.projects {
+		t.Errorf("-posts = %+v, %v", o, err)
+	}
 	if o, err := parseFlags(nil); err != nil || o.venues || o.purgeVenues {
 		t.Errorf("sample venues are made or purged by default: %+v, %v", o, err)
 	}
@@ -82,7 +85,8 @@ func TestParseFlags(t *testing.T) {
 		t.Errorf("-purge-venues = %+v, %v", o, err)
 	}
 	for _, args := range [][]string{{"-n", "0"}, {"-n", "100001"}, {"-seed", "-1"}, {"-purge", "-wait"}, {"-purge", "-projects"},
-		{"-purge-venues", "-purge"}, {"-purge-venues", "-venues"}, {"-test-venues", "-venues"}, {"-test-venues", "-projects"}, {"extra"}} {
+		{"-purge-venues", "-purge"}, {"-purge-venues", "-venues"}, {"-test-venues", "-venues"}, {"-test-venues", "-projects"},
+		{"-purge", "-posts"}, {"-purge-venues", "-posts"}, {"-test-venues", "-posts"}, {"extra"}} {
 		if _, err := parseFlags(args); err == nil {
 			t.Errorf("parseFlags(%v) error = nil", args)
 		}

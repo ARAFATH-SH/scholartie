@@ -1,0 +1,67 @@
+# Weekly dependency updates (slice 29.3). Minor and patch updates are grouped into one pull
+# request per ecosystem so they stay few; a major update comes alone, because it may need code
+# changes. Version updates wait 14 days after a release (the project takes versions at least
+# two weeks old, docs/decisions.md); security updates are not delayed. CI checks each pull
+# request like any other; nothing merges on its own.
+#
+# The AI service's lock resolves no package newer than `exclude-newer` in ai/pyproject.toml,
+# so its updates appear once that date is moved forward on purpose.
+version: 2
+
+updates:
+  - package-ecosystem: gomod
+    directories: ["/backend", "/compile"]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 14 }
+    groups:
+      go:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directories: ["/frontend", "/sync"]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 14 }
+    groups:
+      npm:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: uv
+    directory: "/ai"
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 14 }
+    groups:
+      python:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  # Base images: the AI service, the sync server, the compile worker and the sandbox (TeX Live
+  # and Go, pinned by digest; a TeX Live update is a 2.8 GB image for the compile-sandbox job
+  # to test), and the development stack in docker-compose.yml.
+  - package-ecosystem: docker
+    directories: ["/ai", "/sync", "/compile", "/compile/image", "/compile/image/debug"]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 14 }
+    groups:
+      docker:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: docker-compose
+    directory: "/"
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 14 }
+    groups:
+      compose:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 14 }
+    groups:
+      actions:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5

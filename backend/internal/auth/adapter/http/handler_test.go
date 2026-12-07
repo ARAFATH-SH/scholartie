@@ -24,6 +24,7 @@ type fakeService struct {
 	register usecase.RegisterInput
 	token    string
 	email    string
+	from     string // client address given to ResendVerification and RequestPasswordReset
 	login    usecase.LoginInput
 	result   usecase.LoginResult // returned by Login
 	user     domain.User         // returned by CurrentUser
@@ -53,8 +54,8 @@ func (f *fakeService) ChangePassword(_ context.Context, in usecase.ChangePasswor
 	return f.err
 }
 
-func (f *fakeService) RequestPasswordReset(_ context.Context, email string) error {
-	f.email = email
+func (f *fakeService) RequestPasswordReset(_ context.Context, email, from string) error {
+	f.email, f.from = email, from
 	return f.err
 }
 
@@ -83,8 +84,8 @@ func (f *fakeService) VerifyEmail(_ context.Context, token string) error {
 	return f.err
 }
 
-func (f *fakeService) ResendVerification(_ context.Context, email string) error {
-	f.email = email
+func (f *fakeService) ResendVerification(_ context.Context, email, from string) error {
+	f.email, f.from = email, from
 	return f.err
 }
 
@@ -291,6 +292,29 @@ func TestRequestPasswordReset(t *testing.T) {
 				t.Errorf("usecase got email %q", svc.email)
 			}
 		})
+	}
+}
+
+// NFR-8.4: the mailing operations pass the client's address (httpx.ClientAddress) to the
+// usecase, and none when it is unknown.
+func TestMailRequestsPassTheClientAddress(t *testing.T) {
+	for _, path := range []string{"/auth/resend-verification", "/auth/password-reset/request"} {
+		svc := &fakeService{}
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1"+path, strings.NewReader(`{"email":"ada@example.org"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.RemoteAddr = "198.51.100.4:5000"
+		h := NewHandler(svc, CookieConfig{})
+		var rec *httptest.ResponseRecorder
+		httpx.ClientAddress(nil)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			rec = serve(h, r)
+		})).ServeHTTP(httptest.NewRecorder(), req)
+		if rec.Code != http.StatusAccepted || svc.from != "198.51.100.4" {
+			t.Errorf("%s: status %d, from %q; want 202 and 198.51.100.4", path, rec.Code, svc.from)
+		}
+		svc = &fakeService{}
+		if post(t, svc, path, `{"email":"ada@example.org"}`); svc.from != "" {
+			t.Errorf("%s without the middleware: from %q, want empty", path, svc.from)
+		}
 	}
 }
 

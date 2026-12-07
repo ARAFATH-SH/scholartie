@@ -428,6 +428,10 @@ func (s *Store) Stats(ctx context.Context, model string) ([]domain.OwnerStats, e
 	if err != nil {
 		return nil, fmt.Errorf("job stats: %w", err)
 	}
+	tallies, err := q.EmbeddingJobTallies(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("job tallies: %w", err)
+	}
 	byType := map[domain.OwnerType]domain.OwnerStats{
 		domain.OwnerProfile: {OwnerType: domain.OwnerProfile, Total: int(prof.Total), CurrentModel: int(prof.CurrentModel)},
 		domain.OwnerProject: {OwnerType: domain.OwnerProject, Total: int(proj.Total), CurrentModel: int(proj.CurrentModel)},
@@ -438,6 +442,12 @@ func (s *Store) Stats(ctx context.Context, model string) ([]domain.OwnerStats, e
 		t := domain.OwnerType(j.OwnerType)
 		st := byType[t]
 		st.OwnerType, st.Queued, st.Failed = t, int(j.Queued), int(j.Failed)
+		byType[t] = st
+	}
+	for _, j := range tallies {
+		t := domain.OwnerType(j.OwnerType)
+		st := byType[t]
+		st.OwnerType, st.Succeeded24h, st.Failed24h = t, int(j.Succeeded), int(j.Failed)
 		byType[t] = st
 	}
 	out := make([]domain.OwnerStats, 0, len(domain.OwnerTypes))

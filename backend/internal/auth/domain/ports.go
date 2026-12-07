@@ -138,6 +138,14 @@ type LoginAttempts interface {
 	LockedUntil(ctx context.Context, key string) (time.Time, error)
 }
 
+// MailCounter counts the verification and reset emails sent per key in fixed windows
+// (NFR-8.4). The usecase passes the target address and the sender's client address.
+type MailCounter interface {
+	// Hit adds one email for key and returns how many the current window holds, this one
+	// included, and the time until the window ends.
+	Hit(ctx context.Context, key string, window time.Duration) (int, time.Duration, error)
+}
+
 // Mailer sends email.
 type Mailer interface {
 	SendVerification(ctx context.Context, msg VerificationEmail) error

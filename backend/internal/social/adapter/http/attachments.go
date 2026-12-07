@@ -30,7 +30,7 @@ const (
 
 // PDFPolicy is the Content-Security-Policy of a PDF shown in the app: the same as a compiled
 // PDF's (slice 23.2), so a PDF's scripts cannot run on this origin.
-const PDFPolicy = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'self'"
+const PDFPolicy = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'none'"
 
 // AttachmentService is what the post attachment and preview handlers need (FR-8.7, FR-8.8).
 type AttachmentService interface {

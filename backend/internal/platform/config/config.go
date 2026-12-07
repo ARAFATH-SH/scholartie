@@ -8,6 +8,7 @@ import (
 	"math"
 	"net"
 	"net/mail"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -39,6 +40,12 @@ const (
 	DefaultVenueSyncOpenAlexWorks = 5000
 	// ORCID public API (FR-5.3); tests point it at a fake server.
 	DefaultORCIDBaseURL = "https://pub.orcid.org"
+	// The API server's PostgreSQL pool (slice 29.4, docs/performance.md): sized from make
+	// loadtest. The statement timeout stops a runaway query from holding a connection; it is
+	// above the 15 s HTTP write timeout because background jobs share the pool.
+	DefaultDBMaxConns         = 20
+	DefaultDBMinConns         = 2
+	DefaultDBStatementTimeout = 30 * time.Second
 	// Send limits per user (FR-16.10).
 	DefaultMessagesPerMinute = 30
 	DefaultMessagesPerDay    = 1000
@@ -144,9 +151,14 @@ const MinJWTSecretLen = 32
 // passwords, and JWTSecret and Storage.SecretKey are keys: never log them. LogValue logs only the safe fields.
 type Config struct {
 	DatabaseURL string
-	RedisURL    string
-	Port        int
-	LogLevel    slog.Level
+	// DBMaxConns, DBMinConns and DBStatementTimeout size the pool; a value DATABASE_URL names
+	// (pool_max_conns, pool_min_conns, statement_timeout) wins.
+	DBMaxConns         int
+	DBMinConns         int
+	DBStatementTimeout time.Duration
+	RedisURL           string
+	Port               int
+	LogLevel           slog.Level
 
 	// AppEnv is development or production (APP_ENV, default development).
 	AppEnv string
@@ -176,6 +188,13 @@ type Config struct {
 	// uses https, so the session cookies are sent only over HTTPS outside local work.
 	JWTSecret    []byte
 	CookieSecure bool
+
+	// TrustedProxies are the networks whose X-Forwarded-For the API believes when it takes
+	// the client address for the per-address limits (TRUSTED_PROXIES, NFR-8.3, NFR-8.4).
+	// Next.js forwards a client's header unchanged and adds none, so its server belongs here
+	// only with a reverse proxy in front of it that appends the client's address. Empty
+	// means the direct peer is the client.
+	TrustedProxies []netip.Prefix
 
 	// UnsubscribeSecret signs the unread message digest's unsubscribe links (FR-16.11). The
 	// links never expire, so changing it breaks every link already sent. A key: never log it.
@@ -388,6 +407,9 @@ func Load(getenv func(string) string) (Config, error) {
 		errs = append(errs, err)
 	}
 	cfg.CookieSecure = strings.HasPrefix(cfg.AppBaseURL, "https://")
+	if cfg.TrustedProxies, err = parsePrefixes("TRUSTED_PROXIES", getenv("TRUSTED_PROXIES")); err != nil {
+		errs = append(errs, err)
+	}
 
 	if err := checkHostPort("S3_ENDPOINT", cfg.Storage.Endpoint); err != nil {
 		errs = append(errs, err)
@@ -429,6 +451,20 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	if cfg.DBMaxConns, err = parsePositive("DB_MAX_CONNS", getenv("DB_MAX_CONNS"), DefaultDBMaxConns); err != nil {
+		errs = append(errs, err)
+	}
+	if cfg.DBMinConns, err = parsePositive("DB_MIN_CONNS", getenv("DB_MIN_CONNS"), DefaultDBMinConns); err != nil {
+		errs = append(errs, err)
+	} else if cfg.DBMinConns > cfg.DBMaxConns && cfg.DBMaxConns > 0 {
+		errs = append(errs, errors.New("DB_MIN_CONNS must not be above DB_MAX_CONNS"))
+	}
+	if cfg.DBMaxConns > 1000 {
+		errs = append(errs, errors.New("DB_MAX_CONNS must be at most 1000"))
+	}
+	if cfg.DBStatementTimeout, err = parseDuration("DB_STATEMENT_TIMEOUT", getenv("DB_STATEMENT_TIMEOUT"), DefaultDBStatementTimeout); err != nil {
+		errs = append(errs, err)
+	}
 	if cfg.MessageEditWindow, err = parseDuration("MESSAGE_EDIT_WINDOW", getenv("MESSAGE_EDIT_WINDOW"), DefaultMessageEditWindow); err != nil {
 		errs = append(errs, err)
 	}
@@ -622,6 +658,9 @@ func (c Config) LogValue() slog.Value {
 		slog.String("app_env", c.AppEnv),
 		slog.Int("port", c.Port),
 		slog.String("log_level", c.LogLevel.String()),
+		slog.Int("db_max_conns", c.DBMaxConns),
+		slog.Int("db_min_conns", c.DBMinConns),
+		slog.Duration("db_statement_timeout", c.DBStatementTimeout),
 		slog.String("smtp_host", c.SMTPHost),
 		slog.Int("smtp_port", c.SMTPPort),
 		slog.String("smtp_tls", c.SMTPTLS),
@@ -629,6 +668,7 @@ func (c Config) LogValue() slog.Value {
 		slog.String("mail_from", c.MailFrom.String()),
 		slog.String("app_base_url", c.AppBaseURL),
 		slog.Bool("cookie_secure", c.CookieSecure),
+		slog.Any("trusted_proxies", c.TrustedProxies),
 		slog.String("s3_endpoint", c.Storage.Endpoint),
 		slog.String("s3_region", c.Storage.Region),
 		slog.String("s3_bucket", c.Storage.Bucket),
@@ -691,6 +731,31 @@ func parseDomains(name, raw string) ([]string, error) {
 		}
 		if !slices.Contains(out, d) {
 			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// parsePrefixes reads a comma-separated list of networks in CIDR notation, such as
+// 127.0.0.1/32,::1/128; a bare address means that address alone. Empty means none.
+func parsePrefixes(name, raw string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for v := range strings.SplitSeq(raw, ",") {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		p, err := netip.ParsePrefix(v)
+		if err != nil {
+			a, aerr := netip.ParseAddr(v)
+			if aerr != nil || a.Zone() != "" {
+				return nil, fmt.Errorf("%s must be networks separated by commas, such as 127.0.0.1/32,::1/128, got %q", name, v)
+			}
+			p = netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen())
+		}
+		p = p.Masked()
+		if !slices.Contains(out, p) {
+			out = append(out, p)
 		}
 	}
 	return out, nil

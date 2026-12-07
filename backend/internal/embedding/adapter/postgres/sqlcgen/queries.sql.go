@@ -122,9 +122,53 @@ func (q *Queries) DeleteVenueEmbedding(ctx context.Context, venueID pgtype.UUID)
 	return err
 }
 
+const embeddingJobTallies = `-- name: EmbeddingJobTallies :many
+SELECT owner_type, sum(succeeded)::bigint AS succeeded, sum(failed)::bigint AS failed
+FROM embedding_job_tallies
+WHERE hour > now() - interval '24 hours'
+GROUP BY owner_type
+`
+
+type EmbeddingJobTalliesRow struct {
+	OwnerType string
+	Succeeded int64
+	Failed    int64
+}
+
+// The last 24 hours' finished embedding jobs per owner type (FR-15.4), by whole hours: the
+// current hour and the 23 before it.
+func (q *Queries) EmbeddingJobTallies(ctx context.Context) ([]EmbeddingJobTalliesRow, error) {
+	rows, err := q.db.Query(ctx, embeddingJobTallies)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EmbeddingJobTalliesRow
+	for rows.Next() {
+		var i EmbeddingJobTalliesRow
+		if err := rows.Scan(&i.OwnerType, &i.Succeeded, &i.Failed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const finishJob = `-- name: FinishJob :execrows
-DELETE FROM embedding_jobs
-WHERE owner_type = $1 AND owner_id = $2 AND generation = $3
+WITH done AS (
+    DELETE FROM embedding_jobs
+    WHERE embedding_jobs.owner_type = $1 AND embedding_jobs.owner_id = $2
+      AND embedding_jobs.generation = $3
+    RETURNING embedding_jobs.owner_type AS done_type
+), pruned AS (
+    DELETE FROM embedding_job_tallies WHERE hour < now() - interval '30 days'
+)
+INSERT INTO embedding_job_tallies AS t (hour, owner_type, succeeded)
+SELECT date_trunc('hour', now(), 'UTC'), done_type, 1 FROM done
+ON CONFLICT (hour, owner_type) DO UPDATE SET succeeded = t.succeeded + 1
 `
 
 type FinishJobParams struct {
@@ -133,6 +177,8 @@ type FinishJobParams struct {
 	Generation int64
 }
 
+// Deletes the job and adds one to the hour's success tally (FR-15.4); no row when a newer
+// request replaced the job. Tallies older than 30 days go.
 func (q *Queries) FinishJob(ctx context.Context, arg FinishJobParams) (int64, error) {
 	result, err := q.db.Exec(ctx, finishJob, arg.OwnerType, arg.OwnerID, arg.Generation)
 	if err != nil {
@@ -602,13 +648,20 @@ func (q *Queries) ReleaseJob(ctx context.Context, arg ReleaseJobParams) error {
 }
 
 const retryJob = `-- name: RetryJob :exec
-UPDATE embedding_jobs
-SET leased_until = NULL,
-    attempts     = attempts + 1,
-    next_try_at  = $1,
-    last_error   = $2,
-    failed_at    = CASE WHEN $3::boolean THEN clock_timestamp() END
-WHERE owner_type = $4 AND owner_id = $5 AND generation = $6
+WITH retried AS (
+    UPDATE embedding_jobs
+    SET leased_until = NULL,
+        attempts     = attempts + 1,
+        next_try_at  = $1,
+        last_error   = $2,
+        failed_at    = CASE WHEN $3::boolean THEN clock_timestamp() END
+    WHERE embedding_jobs.owner_type = $4 AND embedding_jobs.owner_id = $5
+      AND embedding_jobs.generation = $6
+    RETURNING embedding_jobs.owner_type AS retried_type, embedding_jobs.failed_at AS gave_up_at
+)
+INSERT INTO embedding_job_tallies AS t (hour, owner_type, failed)
+SELECT date_trunc('hour', now(), 'UTC'), retried_type, 1 FROM retried WHERE gave_up_at IS NOT NULL
+ON CONFLICT (hour, owner_type) DO UPDATE SET failed = t.failed + 1
 `
 
 type RetryJobParams struct {
@@ -620,6 +673,7 @@ type RetryJobParams struct {
 	Generation int64
 }
 
+// A job that gives up (failed) adds one to the hour's failure tally (FR-15.4).
 func (q *Queries) RetryJob(ctx context.Context, arg RetryJobParams) error {
 	_, err := q.db.Exec(ctx, retryJob,
 		arg.NextTryAt,

@@ -23,7 +23,7 @@ COMPILE_IMAGE     ?= researchsphere-compile:dev
 MIGRATIONS_DIR := backend/db/migrations
 
 .DEFAULT_GOAL := help
-.PHONY: help up down logs ps psql check migrate migrate-down migrate-new admin unadmin seed-ui-compare seed-dev sample-data sample-purge sample-venues-purge purge-unverified send-digests venue-sync calibrate-recs eval-recs bench-recs calibrate-venues eval-venues eval-search bench-search eval eval-judge eval-judge-ai eval-judge-score embed-backfill backfill-main-tex purge-compile-output update-disposable-domains api web stop web-clean ai-build ai-up ai-fetch-model ai-logs sync sync-build sync-load compile-image compile-worker bench-compile compile-trace generate check-generated test test-prepare test-db test-go test-integration test-one test-web test-ai test-sync test-compile test-compile-sandbox lint lint-go lint-web lint-ai lint-sync lint-compile
+.PHONY: help up down logs ps psql check migrate migrate-down migrate-new admin unadmin seed-ui-compare seed-dev sample-data sample-purge sample-venues-purge purge-unverified send-digests venue-sync calibrate-recs eval-recs bench-recs calibrate-venues eval-venues eval-search bench-search eval eval-judge eval-judge-ai eval-judge-score embed-backfill backfill-main-tex purge-compile-output backup restore-test update-disposable-domains api web stop web-clean ai-build ai-up ai-fetch-model ai-logs sync sync-build sync-load loadtest compile-image compile-worker bench-compile compile-trace generate check-generated test test-prepare test-db test-go test-integration test-one cover cover-integration test-web test-ai test-sync test-compile test-compile-sandbox lint lint-go lint-web lint-ai lint-sync lint-compile audit audit-go audit-web audit-ai audit-sync audit-compile
 
 help: ## List the available commands
 	@grep -hE '^[a-zA-Z_-]+:.*## ' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN {FS = ":.*## "} {printf "  make %-16s %s\n", $$1, $$2}'
@@ -100,9 +100,10 @@ seed-dev: ## Create or repair the dev accounts test1..test4@example.com and admi
 
 # Sample profiles for development (slice 16): n is how many there should be (default 1000; a
 # second run tops up), wait=1 waits until the running API has embedded them, projects=1 also
-# makes one sample project per 10 profiles (slice 19). Never in production.
-sample-data: ## Load deterministic sample profiles into the dev database: make sample-data [n=10000] [wait=1] [projects=1] [venues=1] (needs make migrate and SAMPLE_PASSWORD)
-	@cd backend && go run ./cmd/seedsample -n "$(or $(n),1000)" $(if $(filter 1 true yes,$(wait)),-wait) $(if $(filter 1 true yes,$(projects)),-projects) $(if $(filter 1 true yes,$(venues)),-venues)
+# makes one sample project per 10 profiles (slice 19), posts=1 gives each profile 0 to 3 posts
+# (slice 29.4, for make loadtest). Never in production.
+sample-data: ## Load deterministic sample profiles into the dev database: make sample-data [n=10000] [wait=1] [projects=1] [posts=1] [venues=1] (needs make migrate and SAMPLE_PASSWORD)
+	@cd backend && go run ./cmd/seedsample -n "$(or $(n),1000)" $(if $(filter 1 true yes,$(wait)),-wait) $(if $(filter 1 true yes,$(projects)),-projects) $(if $(filter 1 true yes,$(posts)),-posts) $(if $(filter 1 true yes,$(venues)),-venues)
 
 sample-purge: ## Delete every sample account (@sample.researchsphere.local) through the account deletion, and every sample venue
 	@cd backend && go run ./cmd/seedsample -purge
@@ -184,6 +185,12 @@ purge-compile-output: ## Delete PDFs and logs of compiles that started before=<R
 embed-backfill: ## Queue every verified, not suspended profile, every project, every venue and every live post for its AI embedding once (AI-1.5); the running API embeds them
 	cd backend && go run ./cmd/api -embed-backfill
 
+backup: ## Back up the database (pg_dump) and the bucket (mc mirror) into backups/<UTC time>/ with a manifest of row counts (NFR-14; refuses production; docs/deploy.md)
+	@scripts/backup.sh
+
+restore-test: ## Restore the newest backup (or dir=backups/<time>) into a scratch database and compare it with its manifest; drops it after (NFR-14)
+	@scripts/restore-test.sh $(dir)
+
 # The list of disposable email domains (FR-17.2), CC0, from github.com/disposable-email-domains.
 # The download goes to a .download file and replaces the list only when it looks whole.
 DISPOSABLE_DOMAINS_URL := https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf
@@ -231,8 +238,36 @@ sync-build: ## Build the sync server's image
 	docker compose --profile sync build sync
 
 seconds ?= 60
-sync-load: ## Measure NFR-2 and NFR-10.1: 10 files x 4 simulated editors typing for seconds=60 (needs make up; empties TEST_REDIS_URL)
-	cd sync && LOAD_SECONDS="$(seconds)" node scripts/load.ts
+sync-load: ## Measure NFR-2, NFR-10.1, NFR-12: 10 files x 4 editors typing for seconds=60 against a fake API (empties TEST_REDIS_URL), or real=1: the running API (TRUSTED_PROXIES=127.0.0.1/32) and make sync with 40 sample accounts
+	cd sync && LOAD_SECONDS="$(seconds)" LOAD_TARGET="$(if $(filter 1 true yes,$(real)),real,fake)" node scripts/load.ts
+
+# HTTP load test of the real API (slice 29.4, docs/performance.md): k6 in Docker, pinned by digest
+# (k6 v2.4.0). Each virtual user signs in as one sample account; the API must run with
+# TRUSTED_PROXIES=127.0.0.1/32 so each can send its own X-Forwarded-For (NFR-8.3 counts per address).
+K6_IMAGE ?= grafana/k6@sha256:3d8e5c7f1d53ec59408c2ffbd9943602a0985ffcbd4a2430ec00f3ffca89796e
+# The stress profile's user counts (steps=...; a comma list cannot go through $(or)).
+steps ?= 100,200,300,400,600
+
+loadtest: ## Load the running API with users=200 sample accounts (profile=target|stress, steps=100,200,..., cold=0.3, hold=5m, base=http://localhost:8080, tag=name); writes docs/performance/results-<date>-<profile>[-<tag>].*
+	@test "$(APP_ENV)" = development || { echo "make loadtest runs only with APP_ENV=development"; exit 1; }
+	@test -n "$$SAMPLE_PASSWORD" || { echo "set SAMPLE_PASSWORD in .env (make sample-data)"; exit 1; }
+	@curl -sf "$(or $(base),http://localhost:8080)/api/v1/health" >/dev/null || { echo "the API does not answer at $(or $(base),http://localhost:8080): start it with TRUSTED_PROXIES=127.0.0.1/32 make api"; exit 1; }
+	@mkdir -p docs/performance
+	@docker compose exec -T postgres psql -q -U $(POSTGRES_USER) -d $(POSTGRES_DB) -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" -c "SELECT pg_stat_statements_reset()" >/dev/null \
+		|| echo "pg_stat_statements is not loaded (docker compose up -d postgres): no query table this run"
+	@out="docs/performance/results-$$(date +%Y-%m-%d)-$(or $(profile),target)$(if $(tag),-$(tag))"; status=0; \
+	PASSWORD="$$SAMPLE_PASSWORD" docker run --rm --network host -u "$$(id -u):$$(id -g)" \
+		-v "$(CURDIR)/loadtest:/loadtest:ro" -v "$(CURDIR)/backend/cmd/seedsample/content:/content:ro" \
+		-v "$(CURDIR)/docs/performance:/out" \
+		-e BASE="$(or $(base),http://localhost:8080)" -e PROFILE="$(or $(profile),target)" \
+		-e USERS="$(or $(users),200)" -e HOLD="$(or $(hold),5m)" -e FIRST="$(or $(first),0)" -e PASSWORD \
+		-e STEPS="$(steps)" -e STEP_RAMP="$(or $(ramp),30)" -e COLD="$(or $(cold),0.3)" \
+		-e OUT="/out/$$(basename "$$out").json" \
+		$(K6_IMAGE) run --quiet /loadtest/api.js || status=$$?; \
+	reqs=$$(python3 -c "import json,sys; print(int(json.load(open(sys.argv[1]))['metrics']['http_reqs']['values']['count']))" "$$out.json" 2>/dev/null || echo 0); \
+	docker compose exec -T postgres psql -q -U $(POSTGRES_USER) -d $(POSTGRES_DB) -v reqs=$$reqs -f - < loadtest/top-queries.sql > "$$out-queries.txt" 2>&1 \
+		&& echo "Top queries: $$out-queries.txt"; \
+	exit $$status
 
 compile-image: ## Build the compile sandbox image (TeX Live full, pinned; about 9 GB on disk, the first pull downloads 2.8 GB)
 	docker build -t "$(COMPILE_IMAGE)" compile/image
@@ -293,6 +328,23 @@ test-one: test-prepare ## Run one integration test: make test-one pkg=./internal
 	@if [[ -z "$(pkg)" || -z "$(run)" ]]; then echo "usage: make test-one pkg=./internal/x/ run=TestName [count=1]" >&2; exit 2; fi
 	cd backend && go test -race -count="$(count)" -p 1 -tags=integration -run "$(run)" "$(pkg)"
 
+# NFR-11.2: statement coverage of the business logic, the usecase and domain packages of
+# backend/internal (docs/hardening-audit.md, section 2). -coverpkg counts a package exercised
+# by another package's tests. Profiles go to backend/coverage-*.out (ignored by git).
+COVER_MIN ?= 70
+COVER_PKGS = $$(go list ./internal/... | grep -E '/internal/[^/]+/(usecase|domain)$$' | paste -sd, -)
+
+cover: ## Measure business-logic coverage with the unit tests and fail under COVER_MIN (70) percent (NFR-11.2)
+	cd backend && go test -race -count=1 -covermode=atomic -coverpkg="$(COVER_PKGS)" -coverprofile=coverage-unit.out ./...
+	cd backend && go run ./cmd/coverreport -min $(COVER_MIN) -title "Business-logic coverage, unit tests" -md coverage-unit.md coverage-unit.out
+
+# The integration run adds its profile to the unit one, so run make cover first (CI downloads
+# the backend job's). Without coverage-unit.out it reports the integration tests alone.
+cover-integration: test-prepare ## Measure business-logic coverage with the integration tests added to make cover's and fail under COVER_MIN (needs make up)
+	cd backend && go test -race -count=1 -p 1 -tags=integration -covermode=atomic -coverpkg="$(COVER_PKGS)" -coverprofile=coverage-integration.out ./internal/... ./cmd/...
+	cd backend && go run ./cmd/coverreport -min $(COVER_MIN) -title "Business-logic coverage, unit and integration tests" -md coverage-combined.md \
+		coverage-integration.out $$( [[ -f coverage-unit.out ]] && echo coverage-unit.out )
+
 test-web: ## Run the frontend tests (Jest)
 	cd frontend && npm test
 
@@ -327,3 +379,31 @@ lint-compile: ## Run golangci-lint for the compile worker
 
 lint-sync: ## Run ESLint and the TypeScript type check for the sync server
 	cd sync && npm run lint && npm run typecheck
+
+# Vulnerability scans (slice 29.3, CI runs each in its folder's job): the Go standard library
+# and modules that the code reaches (govulncheck), the production npm packages (high and
+# critical fail) and the AI service's locked packages, the model's included (pip-audit; the
+# CPU torch build is looked up as the PyPI release of the same version). The tools are pinned
+# and run without being installed.
+GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.10.0
+PIP_AUDIT := pip-audit==2.10.1
+
+audit: audit-go audit-web audit-ai audit-sync audit-compile ## Run every vulnerability scan (Go, npm, pip)
+
+audit-go: ## Scan the backend with govulncheck
+	cd backend && go run $(GOVULNCHECK) ./...
+
+audit-compile: ## Scan the compile worker with govulncheck
+	cd compile && go run $(GOVULNCHECK) ./...
+
+audit-web: ## Scan the frontend's production npm packages (high and critical fail)
+	cd frontend && npm audit --omit=dev --audit-level=high
+
+audit-sync: ## Scan the sync server's production npm packages (high and critical fail)
+	cd sync && npm audit --omit=dev --audit-level=high
+
+audit-ai: ## Scan the AI service's locked packages, the model's included, with pip-audit
+	@req=$$(mktemp) && trap 'rm -f "$$req"' EXIT && \
+	cd ai && uv export --locked --no-dev --extra model --no-emit-project --no-hashes --format requirements-txt \
+		| sed 's/+cpu//' > "$$req" && \
+	uvx --from $(PIP_AUDIT) pip-audit -r "$$req" --no-deps --disable-pip --progress-spinner off

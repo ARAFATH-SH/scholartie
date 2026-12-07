@@ -136,6 +136,15 @@ func (s *Store) QueuedCount(ctx context.Context) (int, error) {
 	return int(n), nil
 }
 
+// Last24h sums the hourly tallies of the last 24 hours (FR-15.4).
+func (s *Store) Last24h(ctx context.Context) (domain.Tally, error) {
+	t, err := s.q(ctx).CompileJobTallies(ctx)
+	if err != nil {
+		return domain.Tally{}, fmt.Errorf("compile tallies: %w", err)
+	}
+	return domain.Tally{Succeeded: int(t.Succeeded), Failed: int(t.Failed), Cancelled: int(t.Cancelled)}, nil
+}
+
 // Insert queues a job; *domain.RunningError when the project has an active one.
 func (s *Store) Insert(ctx context.Context, j domain.NewJob) (domain.Job, error) {
 	pid, ok1 := parseUUID(j.ProjectID)

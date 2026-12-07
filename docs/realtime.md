@@ -180,6 +180,13 @@ other: a block removes nobody from a group. Delivery costs one unread count per 
 `unread.changed` follows a message, a deleted message (it no longer counts as unread), a read marker, an answered request, a block that declines a
 request, and the suspension or restoration of a conversation partner.
 
+It is coalesced per user (slice 29.4): the first change starts a 250 ms window, and one
+`unread.changed` with the counts read at its end covers every change in it. So it comes up to
+250 ms after the change, and a burst (a busy group, a sender's own counts) costs one count per
+user per window instead of one per message. A change during the count opens a new window, so
+the last event always carries the final counts. The window is per API instance and in memory;
+a restart drops a pending event, and the client reads the counts again after any reconnect.
+
 ### Client to server
 
 | `type` | `data` |

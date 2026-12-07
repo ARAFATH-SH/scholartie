@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"log/slog"
 	"maps"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -749,6 +750,32 @@ func TestLoadEmailTrustSettings(t *testing.T) {
 	}
 }
 
+// NFR-8.3: TRUSTED_PROXIES lists the networks whose X-Forwarded-For is believed; a bare
+// address is that address alone; empty means none.
+func TestLoadTrustedProxies(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": testDBURL, "REDIS_URL": testRedisURL}
+	cfg, err := Load(env(base))
+	if err != nil || len(cfg.TrustedProxies) != 0 {
+		t.Fatalf("default: TrustedProxies = %v, %v; want none", cfg.TrustedProxies, err)
+	}
+	cfg, err = Load(env(with(base, "TRUSTED_PROXIES", " 127.0.0.1/32, ::1/128,10.1.2.3, 10.0.0.0/8 ,127.0.0.1/32,")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []netip.Prefix{
+		netip.MustParsePrefix("127.0.0.1/32"), netip.MustParsePrefix("::1/128"),
+		netip.MustParsePrefix("10.1.2.3/32"), netip.MustParsePrefix("10.0.0.0/8"),
+	}
+	if !slices.Equal(cfg.TrustedProxies, want) {
+		t.Errorf("TrustedProxies = %v, want %v", cfg.TrustedProxies, want)
+	}
+	for _, bad := range []string{"localhost", "10.0.0.0/33", "fe80::1%eth0", "10.0.0.0/8;"} {
+		if _, err := Load(env(with(base, "TRUSTED_PROXIES", bad))); err == nil {
+			t.Errorf("TRUSTED_PROXIES=%q loaded, want an error", bad)
+		}
+	}
+}
+
 // The AI service (AI-1): optional in development, required in production, and its token
 // is long enough and not another secret.
 func TestLoadAIService(t *testing.T) {
@@ -966,5 +993,32 @@ func TestLoadCompileService(t *testing.T) {
 				t.Errorf("error repeats a secret: %v", err)
 			}
 		})
+	}
+}
+
+// The pool settings (slice 29.4): defaults, values, and refusals that never repeat the value.
+func TestDBPoolSettings(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"DATABASE_URL": testDBURL, "REDIS_URL": testRedisURL}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DBMaxConns != DefaultDBMaxConns || cfg.DBMinConns != DefaultDBMinConns || cfg.DBStatementTimeout != DefaultDBStatementTimeout {
+		t.Errorf("defaults = %d, %d, %s", cfg.DBMaxConns, cfg.DBMinConns, cfg.DBStatementTimeout)
+	}
+	cfg, err = Load(env(map[string]string{"DATABASE_URL": testDBURL, "REDIS_URL": testRedisURL,
+		"DB_MAX_CONNS": "40", "DB_MIN_CONNS": "5", "DB_STATEMENT_TIMEOUT": "20s"}))
+	if err != nil || cfg.DBMaxConns != 40 || cfg.DBMinConns != 5 || cfg.DBStatementTimeout != 20*time.Second {
+		t.Errorf("set = %d, %d, %s, %v", cfg.DBMaxConns, cfg.DBMinConns, cfg.DBStatementTimeout, err)
+	}
+	for _, bad := range []map[string]string{
+		{"DB_MAX_CONNS": "0"}, {"DB_MAX_CONNS": "many"}, {"DB_MAX_CONNS": "1001"},
+		{"DB_MIN_CONNS": "-1"}, {"DB_MAX_CONNS": "4", "DB_MIN_CONNS": "5"},
+		{"DB_STATEMENT_TIMEOUT": "0s"}, {"DB_STATEMENT_TIMEOUT": "soon"},
+	} {
+		v := map[string]string{"DATABASE_URL": testDBURL, "REDIS_URL": testRedisURL}
+		maps.Copy(v, bad)
+		if _, err := Load(env(v)); err == nil || !strings.Contains(err.Error(), "DB_") {
+			t.Errorf("%v: error = %v", bad, err)
+		}
 	}
 }

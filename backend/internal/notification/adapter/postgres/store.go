@@ -285,3 +285,15 @@ func timePtr(t pgtype.Timestamptz) *time.Time {
 	}
 	return &t.Time
 }
+
+// DeleteOldRead deletes one batch of old read notifications.
+func (s *Store) DeleteOldRead(ctx context.Context, cutoff time.Time, limit int) (int, error) {
+	n, err := s.q(ctx).DeleteOldReadNotifications(ctx, sqlcgen.DeleteOldReadNotificationsParams{
+		Cutoff:  pgtype.Timestamptz{Time: cutoff, Valid: true},
+		MaxRows: int32(min(max(limit, 1), 1000)), //nolint:gosec // bounded
+	})
+	if err != nil {
+		return 0, fmt.Errorf("delete old read notifications: %w", err)
+	}
+	return int(n), nil
+}

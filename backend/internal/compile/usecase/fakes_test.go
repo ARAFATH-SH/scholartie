@@ -22,6 +22,7 @@ type memStore struct {
 	projects map[string]memProject
 	members  map[string][]string
 	paths    map[string][]string
+	tally    domain.Tally
 	now      func() time.Time
 }
 
@@ -51,6 +52,12 @@ func (m *memStore) Project(_ context.Context, projectID string) (string, string,
 		return "", "", false, domain.ErrNotFound
 	}
 	return p.main, p.engine, p.exists, nil
+}
+
+func (m *memStore) Last24h(context.Context) (domain.Tally, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.tally, nil
 }
 
 func (m *memStore) QueuedCount(context.Context) (int, error) {

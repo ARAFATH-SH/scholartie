@@ -5,6 +5,9 @@ name: researchsphere
 services:
   postgres:
     image: pgvector/pgvector:pg16
+    # pg_stat_statements (a stock extension) counts every query's calls and time, for the load
+    # test's query checks (docs/performance.md). Development only; it costs about 1% of a query.
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=top"]
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-researchsphere}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devpassword}

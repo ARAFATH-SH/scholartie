@@ -41,7 +41,7 @@ const (
 // PDFPolicy is the Content-Security-Policy of a served PDF: a PDF may hold JavaScript, and
 // sandbox keeps a browser that shows it from running anything in the app's origin
 // (docs/decisions.md).
-const PDFPolicy = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'self'"
+const PDFPolicy = "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'none'"
 
 // Deadlines of the long responses.
 const (

@@ -187,6 +187,28 @@ func (q *Queries) CompileJob(ctx context.Context, arg CompileJobParams) (Compile
 	return i, err
 }
 
+const compileJobTallies = `-- name: CompileJobTallies :one
+SELECT coalesce(sum(succeeded), 0)::bigint AS succeeded, coalesce(sum(failed), 0)::bigint AS failed,
+       coalesce(sum(cancelled), 0)::bigint AS cancelled
+FROM compile_job_tallies
+WHERE hour > now() - interval '24 hours'
+`
+
+type CompileJobTalliesRow struct {
+	Succeeded int64
+	Failed    int64
+	Cancelled int64
+}
+
+// The last 24 hours' finished compiles (FR-15.4), by whole hours; the compile_jobs_tally
+// trigger fills the table.
+func (q *Queries) CompileJobTallies(ctx context.Context) (CompileJobTalliesRow, error) {
+	row := q.db.QueryRow(ctx, compileJobTallies)
+	var i CompileJobTalliesRow
+	err := row.Scan(&i.Succeeded, &i.Failed, &i.Cancelled)
+	return i, err
+}
+
 const compileLog = `-- name: CompileLog :one
 SELECT log FROM compile_jobs WHERE project_id = $1 AND id = $2
 `

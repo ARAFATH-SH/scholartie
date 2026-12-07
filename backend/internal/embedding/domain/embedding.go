@@ -104,6 +104,23 @@ type OwnerStats struct {
 	CurrentModel int // of them, made by the current model
 	Queued       int // jobs waiting, failed ones not counted
 	Failed       int
+	// Succeeded24h and Failed24h count the jobs that finished, or gave up after their last
+	// attempt, in the last 24 hours by whole hours (FR-15.4).
+	Succeeded24h int
+	Failed24h    int
+}
+
+// CompileTally counts the compiles that ended in the last 24 hours (FR-15.4); Failed includes
+// those that timed out, Cancelled the queue entries that expired.
+type CompileTally struct {
+	Succeeded int
+	Failed    int
+	Cancelled int
+}
+
+// CompileTallies is the compile module's count, which cmd/api provides.
+type CompileTallies interface {
+	CompileLast24h(ctx context.Context) (CompileTally, error)
 }
 
 // Errors.

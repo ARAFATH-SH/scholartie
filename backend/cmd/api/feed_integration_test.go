@@ -411,8 +411,9 @@ func TestPostReportsAndRemoval(t *testing.T) {
 		t.Errorf("second report: %d %v", code, p)
 	}
 	// A comment is a separate item.
-	if code, p := e.call(t, bob, http.MethodPost, "/api/v1/posts/"+id+"/comments/"+c["id"].(string)+"/reports", `{"reason":"harassment"}`); code != http.StatusCreated {
-		t.Errorf("comment report: %d %v", code, p)
+	code, cr := e.call(t, bob, http.MethodPost, "/api/v1/posts/"+id+"/comments/"+c["id"].(string)+"/reports", `{"reason":"harassment"}`)
+	if code != http.StatusCreated {
+		t.Errorf("comment report: %d %v", code, cr)
 	}
 	if code, _ := e.call(t, bob, http.MethodGet, "/api/v1/admin/post-reports", ""); code != http.StatusForbidden {
 		t.Errorf("a researcher lists reports: %d", code)
@@ -424,6 +425,22 @@ func TestPostReportsAndRemoval(t *testing.T) {
 	code, detail := e.adminDo(t, http.MethodGet, "/api/v1/admin/post-reports/"+r["id"].(string), "")
 	if code != http.StatusOK || detail["post"].(map[string]any)["body"] != spam {
 		t.Errorf("report detail: %d %v", code, detail)
+	}
+	// SRS 2.3: a researcher, the reporter included, reads no report and resolves none.
+	if code, p := e.call(t, bob, http.MethodGet, "/api/v1/admin/post-reports/"+r["id"].(string), ""); code != http.StatusForbidden || p["code"] != "forbidden" || strings.Contains(fmt.Sprint(p), spam) {
+		t.Errorf("a researcher reads a report: %d %v", code, p)
+	}
+	resolveComment := "/api/v1/admin/post-reports/" + cr["id"].(string) + "/resolve"
+	for _, who := range []string{bob, ada} {
+		if code, p := e.call(t, who, http.MethodPost, resolveComment, `{"outcome":"dismissed"}`); code != http.StatusForbidden || p["code"] != "forbidden" {
+			t.Errorf("a researcher resolves a report: %d %v", code, p)
+		}
+	}
+	if _, d := e.adminDo(t, http.MethodGet, "/api/v1/admin/post-reports/"+cr["id"].(string), ""); d["report"].(map[string]any)["status"] != "open" {
+		t.Errorf("report after a researcher's resolve = %v", d["report"])
+	}
+	if code, p := e.adminDo(t, http.MethodPost, resolveComment, `{"outcome":"dismissed"}`); code != http.StatusOK || p["status"] != "resolved" || p["outcome"] != "dismissed" {
+		t.Errorf("admin resolves: %d %v", code, p)
 	}
 
 	// Removal needs a reason; a report about another item is refused and undoes nothing.
@@ -480,6 +497,15 @@ func TestPostReportsAndRemoval(t *testing.T) {
 	// A comment: removed for everyone, counted by no one.
 	id2 := e.post(t, ada, "A clean post")["id"].(string)
 	_, bc := e.call(t, bob, http.MethodPost, "/api/v1/posts/"+id2+"/comments", `{"body":"A rude comment"}`)
+	// SRS 2.3: a researcher removes no comment, not even on their own post.
+	for _, who := range []string{ada, bob} {
+		if code, p := e.call(t, who, http.MethodPost, "/api/v1/admin/comments/"+bc["id"].(string)+"/removal", `{"reason":"Insults are not allowed"}`); code != http.StatusForbidden || p["code"] != "forbidden" {
+			t.Errorf("a researcher removes a comment: %d %v", code, p)
+		}
+	}
+	if _, p := e.call(t, ada, http.MethodGet, "/api/v1/posts/"+id2, ""); p["commentCount"] != float64(1) {
+		t.Errorf("count after a researcher's removal = %v", p["commentCount"])
+	}
 	code, act = e.adminDo(t, http.MethodPost, "/api/v1/admin/comments/"+bc["id"].(string)+"/removal", `{"reason":"Insults are not allowed"}`)
 	if code != http.StatusOK || act["action"] != "comment_removed" || act["userId"] != bob {
 		t.Fatalf("remove comment: %d %v", code, act)
@@ -588,6 +614,25 @@ func TestSearchPosts(t *testing.T) {
 	got := matched(body)
 	if code != http.StatusOK || body["mode"] != "hybrid" || got[near] != "meaning" || got[stranger] != "" {
 		t.Errorf("hybrid: %d %v", code, body)
+	}
+	// A visible post is ranked even when many posts the viewer may not see are nearer: more
+	// than a nearest-neighbour index looks at (slice 29.4, docs/performance.md).
+	far := e.post(t, bob, "Unrelated field notes")["id"].(string)
+	if _, err := e.pool.Exec(t.Context(), `
+		WITH p AS (INSERT INTO posts (author_id, body) SELECT $1, 'Stranger post ' || g FROM generate_series(1, 150) g RETURNING id)
+		INSERT INTO post_embeddings (post_id, model, content_hash, embedding, chunk_count)
+		SELECT id, $2, repeat('c', 64), CAST($3::text AS vector), 1 FROM p`,
+		cat, fakeServiceModel, vectorLiteral(aiclient.FakeVector(aiclient.KindQuery, strings.ToLower(q)))); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO post_embeddings (post_id, model, content_hash, embedding, chunk_count)
+		VALUES ($1, $2, repeat('d', 64), CAST($3::text AS vector), 1)`,
+		far, fakeServiceModel, vectorLiteral(aiclient.FakeVector(aiclient.KindQuery, "something else entirely"))); err != nil {
+		t.Fatal(err)
+	}
+	code, body = search("q=" + url.QueryEscape(q))
+	if got := matched(body); code != http.StatusOK || got[far] != "meaning" || got[near] != "meaning" || len(got) > 3 {
+		t.Errorf("hybrid among nearer invisible posts: %d %v", code, body)
 	}
 	if code, body := search("q=a"); code != http.StatusBadRequest || body["code"] != "invalid_query" {
 		t.Errorf("short: %d %v", code, body)

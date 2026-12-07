@@ -40,6 +40,9 @@ func (h *Handler) GetEmbeddingStats(ctx context.Context, _ gen.GetEmbeddingStats
 		return nil, err
 	}
 	body := gen.GetEmbeddingStats200JSONResponse{OwnerTypes: make([]gen.EmbeddingOwnerStats, len(st.Owners))}
+	if c := st.Compiles; c != nil {
+		body.CompilesLast24h = gen.CompileTally{Succeeded: c.Succeeded, Failed: c.Failed, Cancelled: c.Cancelled}
+	}
 	if st.Model != "" {
 		body.Model = &st.Model
 	}
@@ -66,5 +69,6 @@ func ownerStats(o domain.OwnerStats) gen.EmbeddingOwnerStats {
 	return gen.EmbeddingOwnerStats{
 		OwnerType: gen.EmbeddingOwnerStatsOwnerType(o.OwnerType), Total: o.Total,
 		CurrentModel: o.CurrentModel, Queued: o.Queued, Failed: o.Failed,
+		SucceededLast24h: o.Succeeded24h, FailedLast24h: o.Failed24h,
 	}
 }

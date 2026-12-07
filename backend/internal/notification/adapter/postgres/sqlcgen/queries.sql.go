@@ -142,6 +142,32 @@ func (q *Queries) DeleteNotificationsFrom(ctx context.Context, arg DeleteNotific
 	return items, nil
 }
 
+const deleteOldReadNotifications = `-- name: DeleteOldReadNotifications :execrows
+DELETE FROM notifications
+WHERE id IN (
+    SELECT id FROM notifications
+    WHERE read_at IS NOT NULL AND created_at <= $1::timestamptz
+    ORDER BY created_at
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
+`
+
+type DeleteOldReadNotificationsParams struct {
+	Cutoff  pgtype.Timestamptz
+	MaxRows int32
+}
+
+// Retention (decision 2026-11-02; slice 29.4): read notifications created at or before @cutoff
+// (90 days ago), oldest first, a batch at a time.
+func (q *Queries) DeleteOldReadNotifications(ctx context.Context, arg DeleteOldReadNotificationsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteOldReadNotifications, arg.Cutoff, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const findNotification = `-- name: FindNotification :one
 SELECT n.id, n.actor_id, n.type, n.entity_id, n.created_at, n.read_at,
        COALESCE(p.full_name, '')::text AS full_name, p.photo_file_id,

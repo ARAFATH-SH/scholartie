@@ -487,6 +487,7 @@ NFR-1 to NFR-7 come from the proposal. NFR-8 to NFR-14 are added here.
 | NFR-8.1 | Security | Every input shall be validated on the server, and every database query shall use parameters | Must |
 | NFR-8.2 | Security | Text entered by users shall be displayed as text and never run as code in another user's browser | Must |
 | NFR-8.3 | Security | Registration, login and password reset shall each accept at most 10 requests per minute from one address | Should |
+| NFR-8.4 | Security | The system shall send at most 3 verification and password reset emails per hour to one email address, and at most 10 per hour on requests from one client address, and its answer shall not show whether an email was sent | Should |
 | NFR-9.1 | Privacy | The system shall store only data the user enters and public publication metadata | Must |
 | NFR-9.2 | Privacy | Project text shall be sent to the language model only when a user asks the assistant for help | Must |
 | NFR-10.1 | Reliability | A document's content shall be saved to the database within 5 seconds of the last edit, and survive a restart of the sync server | Must |
@@ -569,7 +570,6 @@ The database holds the 18 core kinds of record below, plus 21 added for profile 
 - Dataset hosting and file sharing outside project figures, message attachments and post attachments.
 - Sharing or reposting another user's post.
 - Email notifications other than verification, password reset, the unread-message digest (FR-16.11) and moderation actions (FR-15.8).
-- Login through Google or ORCID.
 - Comments, version history and templates in the editor.
 - Hosting full-text papers, peer review, submission to venues and plagiarism detection.
 - Recommendations that learn from user feedback.

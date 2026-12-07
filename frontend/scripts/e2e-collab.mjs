@@ -3,7 +3,7 @@
 // the same time while a viewer watches; every text must end up the same, the viewer must not
 // be able to type, everyone sees the others' cursors and who is editing, and the sync server
 // stores the result. It also measures how long one editor's keystroke takes to appear for the
-// others (NFR-2: under 1 second).
+// others (NFR-2: under 1 second). Any Content-Security-Policy violation fails it.
 //
 //   make up && make migrate && make seed-dev
 //   make api && make sync && make web      (in their own terminals)
@@ -12,15 +12,16 @@
 // It signs in as the seed-dev accounts test1@example.com (owner) to test4@example.com
 // (editors) and admin@example.com (viewer) with DEV_SEED_PASSWORD (from the environment, or
 // ../.env), creates a throwaway project, invites the others, and deletes the project at the
-// end, also when a check fails. E2E_BASE_URL (default http://localhost:3000) and E2E_CHROME
-// (a Chrome binary; default the installed Chrome) are optional. Exits 1 on the first failed check.
+// end, also when a check fails. E2E_BASE_URL (default http://localhost:3000) and E2E_BROWSER
+// (chrome or firefox, browser.mjs) are optional. Exits 1 on the first failed check.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
+import { browserName, launchBrowser } from "./browser.mjs";
+import { watchCsp } from "./csp-watch.mjs";
 
 const frontendDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const baseUrl = (process.env.E2E_BASE_URL ?? "http://localhost:3000").replace(/\/+$/, "");
@@ -80,15 +81,19 @@ const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.ceil((
 async function main() {
   const password = seedPassword();
   assert.ok(password, "set DEV_SEED_PASSWORD (make seed-dev uses it), or put it in ../.env");
-  const executablePath = process.env.E2E_CHROME;
-  const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
+  const browser = await launchBrowser();
+  console.log(`browser: ${browserName} ${browser.version()}`);
   const people = [];
+  // Content-Security-Policy violations of every browser (slice 29.3): the sync server's
+  // WebSocket must be allowed.
+  const cspProblems = [];
   let owner;
   let projectId;
   let title;
   try {
     for (const email of [...editors, viewerEmail]) {
       const context = await browser.newContext();
+      await watchCsp(context, cspProblems, email);
       const login = await api(context, "POST", "/auth/login", { email, password });
       assert.equal(login.status, 200, `sign-in as ${email}: HTTP ${login.status} (run make seed-dev)`);
       const me = await api(context, "GET", "/auth/me");
@@ -130,21 +135,37 @@ async function main() {
     await owner.page.getByRole("group", { name: "4 people editing this file" }).waitFor({ timeout: 10_000 });
     step('the bar says "4 / 4 editing"');
 
-    // Four editors type at once, each at the end of their own line.
+    // The owner adds one slot line per editor, and every editor waits until it sees all four.
+    // Each editor then types under its own slot, so the four type into the same file at once but
+    // never at the very same character, where concurrent inserts may interleave by design (two
+    // people typing at one cursor position is not a case the product promises to keep apart).
+    await owner.editor.click();
+    await owner.page.keyboard.press("Control+End");
+    for (let i = 1; i <= 4; i++) {
+      await owner.page.keyboard.press("Enter");
+      await owner.page.keyboard.type(`% slot ${i}`);
+    }
+    await waitFor(async () => {
+      const all = await Promise.all(people.map((p) => editorText(p.page)));
+      return all.every((t) => t?.includes("% slot 4")) || "the slots have not reached everyone";
+    }, "every editor to see the slots");
+    const before = (await editorText(owner.page)).length;
+
     const lines = 3;
+    const typed = (i, n) => `% editor ${i} line ${n}`;
     await Promise.all(
       people
         .filter((p) => !p.viewer)
         .map(async (p, i) => {
-          await p.editor.click();
-          await p.page.keyboard.press("Control+End");
+          await p.page.locator(".cm-line", { hasText: `% slot ${i + 1}` }).click();
+          await p.page.keyboard.press("End");
           for (let n = 1; n <= lines; n++) {
             await p.page.keyboard.press("Enter");
-            await p.page.keyboard.type(`% editor ${i + 1} line ${n}`, { delay: 15 });
+            await p.page.keyboard.type(typed(i + 1, n), { delay: 15 });
           }
         }),
     );
-    step(`four editors typed ${lines} lines each at the same time`);
+    step(`four editors typed ${lines} lines each at the same time, each under its own slot`);
 
     // The viewer tries to type: nothing changes anywhere (FR-12.7).
     const viewer = people.find((p) => p.viewer);
@@ -157,7 +178,13 @@ async function main() {
       texts = await Promise.all(people.map((p) => editorText(p.page)));
       return texts.every((t) => t === texts[0]) || `texts differ (${texts.map((t) => t?.length).join(", ")} characters)`;
     }, "every text to match");
-    for (let i = 1; i <= 4; i++) for (let n = 1; n <= lines; n++) assert.ok(texts[0].includes(`% editor ${i} line ${n}`), `editor ${i} line ${n} is missing`);
+    // Nothing typed was lost: every keystroke is in the text (NFR-12).
+    let added = 0;
+    for (let i = 1; i <= 4; i++) for (let n = 1; n <= lines; n++) added += 1 + typed(i, n).length;
+    assert.equal(texts[0].length, before + added, `the text has ${texts[0].length - before} characters more, want ${added}; it ends:\n${texts[0].slice(-700)}`);
+    for (let i = 1; i <= 4; i++) for (let n = 1; n <= lines; n++) {
+      assert.ok(texts[0].includes(`% editor ${i} line ${n}`), `editor ${i} line ${n} is missing; the text ends:\n${texts[0].slice(-700)}`);
+    }
     assert.ok(!texts[0].includes("VIEWER"), "the viewer's typing got in");
     step(`all five texts match (${texts[0].length} characters), with every editor's lines and nothing from the viewer`);
 
@@ -194,6 +221,7 @@ async function main() {
     await owner.page.getByRole("banner").getByRole("status").getByText("Saved", { exact: true }).waitFor({ timeout: 10_000 });
     step("the server stored the same text, and the bar says Saved");
     assert.deepEqual(problems, [], "page errors");
+    assert.deepEqual(cspProblems, [], "Content-Security-Policy violations");
     console.log("e2e live editing: all checks passed");
   } finally {
     if (projectId && owner) {

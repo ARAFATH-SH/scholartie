@@ -11,8 +11,7 @@ import (
 // Type says what happened. The values are those of the notification_type enum.
 type Type string
 
-// Types (FR-9.1, FR-9.2). Later slices add the comment (FR-9.3) and like (FR-9.7) types:
-// each is a constant here and an entry in Registry.
+// Types (FR-9.1 to FR-9.3, FR-9.7, FR-15.2). Each is a constant here and an entry in Registry.
 const (
 	// TypeConnectionRequestReceived: the actor sent the recipient a connection request.
 	// The subject is the request.
@@ -288,6 +287,9 @@ type Store interface {
 	// MarkAllRead marks every visible unread notification of recipientID read and
 	// returns how many there were.
 	MarkAllRead(ctx context.Context, recipientID string) (int, error)
+	// DeleteOldRead deletes up to limit read notifications created at or before cutoff, oldest
+	// first, and returns how many (retention, decision 2026-11-02).
+	DeleteOldRead(ctx context.Context, cutoff time.Time, limit int) (int, error)
 }
 
 // Errors of the notification module.

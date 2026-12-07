@@ -317,8 +317,12 @@ func TestAdminEmbeddingsEndToEnd(t *testing.T) {
 	owners := body["ownerTypes"].([]any)
 	got := owners[0].(map[string]any)
 	if body["model"] != fakeServiceModel || got["ownerType"] != "profile" || got["total"] != float64(3) ||
-		got["currentModel"] != float64(2) || got["queued"] != float64(1) || got["failed"] != float64(0) {
+		got["currentModel"] != float64(2) || got["queued"] != float64(1) || got["failed"] != float64(0) ||
+		got["succeededLast24h"] != float64(3) || got["failedLast24h"] != float64(0) {
 		t.Errorf("stats = %v", body)
+	}
+	if c, ok := body["compilesLast24h"].(map[string]any); !ok || c["succeeded"] != float64(0) || c["failed"] != float64(0) || c["cancelled"] != float64(0) {
+		t.Errorf("compilesLast24h = %v", body["compilesLast24h"])
 	}
 
 	// A researcher is refused and sees nothing.

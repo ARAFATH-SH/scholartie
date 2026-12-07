@@ -115,7 +115,7 @@ func TestRequestPasswordResetSuspendedSendsNothing(t *testing.T) {
 	at := start
 	e.store.setSuspended(t, "ada@example.org", &at)
 
-	if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org"); err != nil {
+	if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org", ""); err != nil {
 		t.Fatalf("RequestPasswordReset() error = %v, want nil: the answer must not change (FR-2.4)", err)
 	}
 	if len(e.mailer.resets) != 0 {
@@ -274,14 +274,14 @@ func TestPasswordResetAfterSuspensionEnded(t *testing.T) {
 	suspendFor(t, e, id, &end, "Repeated spam in messages")
 	before := len(e.mailer.resets)
 
-	if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org"); err != nil {
+	if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(e.mailer.resets); got != before {
 		t.Fatalf("during the suspension: %d emails sent, want none", got-before)
 	}
 	e.clock.t = end
-	if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org"); err != nil {
+	if err := e.svc.RequestPasswordReset(context.Background(), "ada@example.org", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := len(e.mailer.resets); got != before+1 {

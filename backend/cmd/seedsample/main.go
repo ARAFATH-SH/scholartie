@@ -58,6 +58,7 @@ type options struct {
 	purgeVenues bool
 	wait        bool
 	projects    bool
+	posts       bool
 	venues      bool
 	// testVenues makes the sample venues in the TEST database for the NFR-6 venue evaluation.
 	testVenues bool
@@ -72,6 +73,7 @@ func parseFlags(args []string) (options, error) {
 	fs.BoolVar(&o.purgeVenues, "purge-venues", false, "delete only the sample venues (with their embeddings and jobs), keeping sample accounts and projects")
 	fs.BoolVar(&o.wait, "wait", false, "after loading, wait until the running API has embedded every sample profile")
 	fs.BoolVar(&o.projects, "projects", false, "also make one sample project per 10 sample profiles, in the owner's cluster")
+	fs.BoolVar(&o.posts, "posts", false, "also give each sample profile 0 to 3 posts in its cluster's words, for the feed and post search under load")
 	fs.BoolVar(&o.venues, "venues", false, "also make the fictional sample venues, 10 per research cluster")
 	fs.BoolVar(&o.testVenues, "test-venues", false, "make and embed the sample venues in the TEST database (TEST_DATABASE_URL) only, for make eval-venues")
 	if err := fs.Parse(args); err != nil {
@@ -86,13 +88,13 @@ func parseFlags(args []string) (options, error) {
 	if o.seed < 0 {
 		return o, errors.New("-seed must not be negative")
 	}
-	if o.purge && (o.wait || o.projects || o.venues) {
-		return o, errors.New("use -purge alone, without -wait, -projects or -venues")
+	if o.purge && (o.wait || o.projects || o.posts || o.venues) {
+		return o, errors.New("use -purge alone, without -wait, -projects, -posts or -venues")
 	}
-	if o.purgeVenues && (o.purge || o.wait || o.projects || o.venues) {
+	if o.purgeVenues && (o.purge || o.wait || o.projects || o.posts || o.venues) {
 		return o, errors.New("use -purge-venues alone")
 	}
-	if o.testVenues && (o.purge || o.purgeVenues || o.wait || o.projects || o.venues) {
+	if o.testVenues && (o.purge || o.purgeVenues || o.wait || o.projects || o.posts || o.venues) {
 		return o, errors.New("use -test-venues alone")
 	}
 	return o, nil
@@ -191,6 +193,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, out io.
 	}
 	if o.projects {
 		if err := runProjects(ctx, pool, g, ids, out); err != nil {
+			return err
+		}
+	}
+	if o.posts {
+		if err := runPosts(ctx, pool, g, ids, time.Now().UTC(), out); err != nil {
 			return err
 		}
 	}
