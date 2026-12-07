@@ -5708,7 +5708,7 @@ export interface components {
          */
         NotificationType: "connection_request_received" | "connection_request_accepted" | "account_warning" | "group_added" | "attachment_blocked" | "project_join_request" | "project_join_request_accepted" | "project_join_request_rejected" | "project_invitation" | "project_invitation_accepted" | "project_invitation_rejected" | "project_member_role_changed" | "project_member_removed" | "project_ownership_transferred" | "post_comment" | "post_like" | "post_removed" | "comment_removed" | "post_attachment_blocked";
         /**
-         * @description The user who caused the notification. A system notification comes from ResearchSphere
+         * @description The user who caused the notification. A system notification comes from ScholarTie
          *     and has no actor: the field is left out, and a client treats null the same way.
          */
         NotificationActor: {

@@ -140,6 +140,16 @@ command. Before the release that applies it:
   keeps the records; those projects show "no PDF" until they compile again. Development ran it
   on 2026-11-23 with `before=2026-11-23T21:10:27+06:00` (`docs/decisions.md`).
 
+## Production settings (ScholarTie)
+
+The product is ScholarTie (renamed from ResearchSphere before the first deployment; the
+internal names stay, `docs/decisions.md`, 2026-12-07). Set these in production:
+
+| Setting | Value | Note |
+| --- | --- | --- |
+| `APP_BASE_URL` | `https://scholartie.<region>.cloudapp.azure.com` | Azure's free DNS label of the VM's public IP; fill in `<region>` (such as `southeastasia`) at deploy time. On the API, the web server and the sync server alike: links in emails, cookies' Secure flag, HSTS and the sync server's allowed origin all follow it |
+| `MAIL_FROM` | `ScholarTie <no-reply@your-mail-domain>` | The display name is ScholarTie; the address must be at a domain set up at the mail provider (`docs/email-delivery.md`). Quote the value in a shell-read `.env` |
+
 ## Client addresses behind proxies (slice 29.3)
 
 The per-address limits (NFR-8.3: 10 requests a minute on register, login, password reset and

@@ -41,7 +41,7 @@ export function WarningBanner() {
   return (
     <div role="status" className="border-b border-rs-warning-line bg-rs-warning-soft text-rs-warning">
       <Container className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5">
-        <p className="text-rs-body">You received a warning from ResearchSphere.</p>
+        <p className="text-rs-body">You received a warning from ScholarTie.</p>
         <Link href={`/warnings/${newest.id}`} className="text-rs-body font-medium underline hover:no-underline focus-visible:shadow-focus focus-visible:outline-none">
           Read it
         </Link>

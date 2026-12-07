@@ -225,7 +225,9 @@ describe("WorkspacePage", () => {
     // The text comes from the sync server, with a ticket (FR-12.7), not from a REST read.
     expect(createCollabTicket).toHaveBeenCalledWith(projectID, main.id);
     expect(mockGet).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: "ResearchSphere home" }).getAttribute("href")).toBe("/home");
+    const home = screen.getByRole("link", { name: "ScholarTie" });
+    expect(home.getAttribute("href")).toBe("/home");
+    expect(home.querySelector('img[data-logo="icon-white"]')).toBeTruthy();
     expect(screen.getByRole("link", { name: /Back to project/ }).getAttribute("href")).toBe(`/projects/${projectID}`);
     expect(screen.getByText("Owner")).toBeTruthy();
     expect(status().textContent).toBe("Live");

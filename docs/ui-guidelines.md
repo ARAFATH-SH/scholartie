@@ -1,6 +1,6 @@
 # UI guidelines
 
-How ResearchSphere looks. The layout and patterns follow familiar professional and research
+How ScholarTie looks. The layout and patterns follow familiar professional and research
 networks (white cards on a light page, a top bar with icon tabs), but the name, logo and
 colors are our own. **Never copy another product's logo, name, wordmark, images or exact
 brand colors** (for example LinkedIn's or ResearchGate's).
@@ -164,7 +164,8 @@ The app shell moved to the design. These are gone; do not bring them back:
 - The text-button "Join now" signed-out bar.
 - The signed-in three-column footer (`components/app-footer.tsx`) and the old signed-out
   footer row; both are now the site footer.
-- The SVG `LogoMark`; the logo is the "RS" square.
+- The SVG `LogoMark` and the lettered "RS" square; the logo now comes from the brand kit
+  ([Brand](#brand)).
 
 ## Foundations (legacy)
 
@@ -256,8 +257,8 @@ The tokens below style pages that are not restyled yet. Do not use them in a res
 Landing, register, check-email, verify-email, sign-in and reset-password.
 
 - **Top bar** (`components/public-header.tsx`, UI.2): sticky, 52px, `rs-surface` with a
-  `rs-nav-border` bottom line, `font-rs-ui`. Left the 34px "RS" square and "ResearchSphere"
-  (18px bold `rs-accent`, to `/`). Right, 8px apart, in `<nav aria-label="Visitor">`: an
+  `rs-nav-border` bottom line, `font-rs-ui`. Left the colour horizontal logo, 28px high
+  (138px wide, with its clear space, to `/`). Right, 8px apart, in `<nav aria-label="Visitor">`: an
   Events tab (icon and label, to `/events`, hidden under 640px), "Sign in" as a 36px outline
   pill (`rs-accent`, to `/login`) and "Join now" as a 36px filled pill (to `/register`).
   Button text never wraps, and the pills stay on one line at 390px (18px side padding, 16px
@@ -323,7 +324,7 @@ its state.
   `role="alert"`); success (`rs-accent-soft`, `rs-heading`) in a `role="status"` region that
   stays mounted; "verify your email first" as a warning (`rs-warning-*`) under the button.
 - Links in cards are 14px/500 `rs-accent-strong`, underlined. Under the button, centered and
-  muted: "Already on ResearchSphere? Sign in" (register, check-email, verify-email, forgot and
+  muted: "Already on ScholarTie? Sign in" (register, check-email, verify-email, forgot and
   reset password) or "New here? Join now" (sign-in).
 - **Profile edit dialogs** (UI.6) take their fields from `design/screens/ProfileEdit.html`:
   - Every control is the shared `look="rs"` set in `components/ui/field.tsx` (`Field`,
@@ -350,7 +351,8 @@ its state.
 
 - **Top bar** (`components/app-shell/`, UI.2): sticky, 52px, `rs-surface`, `rs-nav-border`
   bottom line, `font-rs-ui`, inside the 1128px Container. In order:
-  - the 34px "RS" square (`aria-label="ResearchSphere home"`, to `/home`);
+  - the colour horizontal logo, 28px high, above 768px, and the colour icon alone, 28px
+    high, from 481 to 768px (the link is named "ScholarTie", to `/home`);
   - a 34px search field (`rs-search`, 4px radius, up to 280px, "Search researchers,
     projects, posts"), a form that sends `q` to `/search`;
   - the tabs, 80×52px, 24px icon over an 11px label, `rs-nav-muted` (hover `rs-accent`):
@@ -376,8 +378,9 @@ its state.
   - 480px and narrower (the `_m` designs): a fixed 56px phone top bar (36px avatar that opens
     the Me menu, a pill search, a Messaging icon) and a fixed 64px bottom bar with Home,
     Network, Post (to `/home`), Alerts (`/notifications`) and Projects replace the top bar.
-- **Logo:** the "RS" square (`components/logo.tsx`), with the name beside it in the
-  signed-out bar and the footer, alone in the signed-in bar.
+- **Logo:** the brand kit's files through `components/logo.tsx` ([Brand](#brand)): the colour
+  horizontal logo in the signed-out bar, the signed-in bar and the footer, the icon alone in
+  the signed-in bar under 768px.
 - **Home layout:** the wrapping flex row of [Page grids](#layout-widths), as in
   `design/screens/Home.html`: left the profile card, center the "Share an update" composer
   and the feed, right the recommendations and the compact footer. Cards use the 10px
@@ -432,8 +435,8 @@ its state.
 `rs-footer-bg`, a `rs-nav-border` top line, `font-rs-ui` 12px, line height 1.5, content in the
 Container. Six columns, divided by `rs-nav-border` lines:
 
-1. Brand: the 22px "RS" square and "ResearchSphere" (to `/`) and "ResearchSphere © 2026".
-2. About: About ResearchSphere, Community guidelines, Privacy & terms, Accessibility.
+1. Brand: the colour horizontal logo, 25px high (123px wide, to `/`), and "ScholarTie © 2026".
+2. About: About ScholarTie, Community guidelines, Privacy & terms, Accessibility.
 3. For researchers: Find collaborators (`/connections`), Research projects (`/projects`),
    Events & venues (`/events`), LaTeX workspace.
 4. Platform: How AI matching works, Publications & ORCID, Safety center, Developers.
@@ -447,7 +450,7 @@ takes a full row and the dividers go; at 560px and narrower, two columns.
 `<SiteFooter variant="compact" />` is the home page's footer card (`.rs-footer-compact`):
 `rs-footer-bg`, 1px `rs-nav-border`, `rounded-card` (10px), 12px padding, centred rows of
 About, Accessibility, Help Center, Privacy & terms, Settings (`/settings/account`) and Safety
-center, then the "RS" square and "ResearchSphere © 2026".
+center, then the 24px colour icon and "ScholarTie © 2026".
 
 The API status is not in the design. `features/health/dev-api-status.tsx` shows it in the
 bottom left corner only when `NODE_ENV` is `development`, and not at 640px and narrower.
@@ -458,3 +461,32 @@ bottom left corner only when `NODE_ENV` is `development`, and not at 640px and n
   no icon library.
 - Decorative images and icons carry `aria-hidden="true"`; icons that are the only content of
   a control need a text label (visible or `sr-only`).
+
+## Brand
+
+The logo is the ScholarTie kit in `design/brand/scholartie/`; read its `USAGE.md` first. The
+web client uses only the kit's files, unchanged: never retype the name, redraw the mark or
+recolour it.
+
+| Where | Version | Size |
+| --- | --- | --- |
+| Signed-out top bar (landing, sign-in, sign-up, verify, reset) | Colour horizontal | 28px high |
+| Signed-in top bar (white) | Colour horizontal above 768px; colour icon from 481 to 768px | 28px high |
+| Workspace bar (teal) | White icon, linking to `/home` | 28px high |
+| 404 and error pages | Colour stacked | 155px wide |
+| Site footer | Colour horizontal; the compact footer has the 24px colour icon beside the text | 25px, 24px |
+| System notification (no actor) | The kit's rounded app icon tile | 48px |
+| Digest email (HTML) | Colour horizontal on white, PNG @2x, from `APP_BASE_URL` | 160px wide |
+
+- `components/logo.tsx` holds the versions (`LogoImage`, `Logo`, `AppIconTile`): static SVG
+  imports from `components/brand/assets/` through `next/image`, alternative text
+  "ScholarTie" (empty where text beside it already says the name), and the clear space
+  (a quarter of the icon's height) as padding.
+- Minimum sizes on screen: the icon 24px high, the horizontal logo 120px wide, the stacked
+  logo 80px wide.
+- The favicon, iPhone icon, app icons and the link preview image (`og-image.png`) are the
+  kit's "2 Web icons", copied into `frontend/public/`; `app-icon-192.png` is made from the
+  512px icon by `frontend/scripts/make-icon-192.mjs`. `src/lib/site-metadata.ts` and
+  `src/app/manifest.ts` list them; the browser colour is the kit's teal `#0E5E63`.
+- The kit's teal (`#0E5E63`) is darker than the app's `rs-accent` (`#0b7a75`); the tokens are
+  unchanged until that is decided.

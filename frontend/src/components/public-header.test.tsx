@@ -5,7 +5,7 @@ import { PublicHeader } from "./public-header";
 describe("PublicHeader", () => {
   it("has the logo linking home, then Events, Sign in and Join now", () => {
     render(<PublicHeader />);
-    expect(screen.getByRole("link", { name: "ResearchSphere" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "ScholarTie" }).getAttribute("href")).toBe("/");
     const visitor = within(screen.getByRole("navigation", { name: "Visitor" }));
     expect(visitor.getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
       ["Events", "/events"],

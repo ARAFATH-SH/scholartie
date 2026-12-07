@@ -5,7 +5,7 @@ type AuthCardProps = {
   title: string;
   subtitle?: ReactNode;
   children?: ReactNode;
-  // signInLink adds "Already on ResearchSphere? Sign in" under the content.
+  // signInLink adds "Already on ScholarTie? Sign in" under the content.
   signInLink?: boolean;
   // joinLink adds "New here? Join now" under the content.
   joinLink?: boolean;
@@ -31,7 +31,7 @@ export function AuthCard({ title, subtitle, children, signInLink = false, joinLi
       {children}
       {signInLink ? (
         <p className="text-center text-rs-text-muted">
-          Already on ResearchSphere?{" "}
+          Already on ScholarTie?{" "}
           <Link href="/login" className={authLinkClass}>
             Sign in
           </Link>

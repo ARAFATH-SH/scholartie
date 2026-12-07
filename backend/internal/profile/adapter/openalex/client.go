@@ -32,7 +32,7 @@ const maxBody = 1 << 20
 const fields = "id,doi,title,display_name,publication_year,primary_location,abstract_inverted_index"
 
 // userAgent names the project, as OpenAlex asks of API users.
-const userAgent = "ResearchSphere/1.0 (+https://github.com/ARAFATH-SH/researchsphere)"
+const userAgent = "ScholarTie/1.0 (+https://github.com/ARAFATH-SH/researchsphere)"
 
 // Config says where OpenAlex is and how long to wait. Zero values take the defaults.
 type Config struct {

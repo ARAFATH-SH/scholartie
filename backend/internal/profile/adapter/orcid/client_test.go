@@ -182,7 +182,7 @@ func TestListWorksRequest(t *testing.T) {
 	if a := r.Header.Get("Accept"); a != "application/json" {
 		t.Errorf("Accept = %q", a)
 	}
-	if ua := r.Header.Get("User-Agent"); !strings.HasPrefix(ua, "ResearchSphere/") {
+	if ua := r.Header.Get("User-Agent"); !strings.HasPrefix(ua, "ScholarTie/") {
 		t.Errorf("User-Agent = %q", ua)
 	}
 }

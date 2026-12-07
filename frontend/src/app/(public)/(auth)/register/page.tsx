@@ -3,12 +3,12 @@ import type { Metadata } from "next";
 import { AuthCard } from "@/features/auth/auth-card";
 import { RegisterForm } from "@/features/auth/register-form";
 
-export const metadata: Metadata = { title: "Join · ResearchSphere" };
+export const metadata: Metadata = { title: "Join · ScholarTie" };
 
 // A public page: it makes no session check (no /auth/me, no refresh).
 export default function Page() {
   return (
-    <AuthCard title="Join ResearchSphere" signInLink>
+    <AuthCard title="Join ScholarTie" signInLink>
       <RegisterForm />
     </AuthCard>
   );

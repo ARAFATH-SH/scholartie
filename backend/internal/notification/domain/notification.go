@@ -168,7 +168,7 @@ func IsProjectType(t Type) bool {
 type Notification struct {
 	ID          string
 	RecipientID string
-	ActorID     string // who caused it; empty on a system notification, from ResearchSphere
+	ActorID     string // who caused it; empty on a system notification, from ScholarTie
 	Type        Type
 	SubjectID   string // the item it is about; Registry gives its kind
 	CreatedAt   time.Time

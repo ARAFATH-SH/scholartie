@@ -169,7 +169,7 @@ func TestRepoFetch(t *testing.T) {
 		t.Fatalf("requests %v", g.requests)
 	}
 	for _, ua := range g.agents {
-		if ua != "ResearchSphere/1.0 (+https://github.com/ARAFATH-SH/researchsphere; mailto:ops@example.org)" {
+		if ua != "ScholarTie/1.0 (+https://github.com/ARAFATH-SH/researchsphere; mailto:ops@example.org)" {
 			t.Fatalf("User-Agent %q", ua)
 		}
 	}

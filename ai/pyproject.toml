@@ -1,7 +1,7 @@
 [project]
 name = "researchsphere-ai"
 version = "0.1.0"
-description = "ResearchSphere AI service: text embeddings (AI-1). Internal only."
+description = "ScholarTie AI service: text embeddings (AI-1). Internal only."
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi==0.162.0",

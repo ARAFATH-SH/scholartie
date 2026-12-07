@@ -64,7 +64,7 @@ function event(venue: Venue, kind: "submission" | "abstract", t: VenueTime, now:
 // venueCalendar is the .ics text of a venue's deadlines, or null for a rolling journal.
 export function venueCalendar(venue: Venue, now: Date): string | null {
   if (!venue.submissionDeadline) return null;
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ResearchSphere//Venues//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//ScholarTie//Venues//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"];
   if (venue.abstractDeadline) lines.push(...event(venue, "abstract", venue.abstractDeadline, now));
   lines.push(...event(venue, "submission", venue.submissionDeadline, now));
   lines.push("END:VCALENDAR");

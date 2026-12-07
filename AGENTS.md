@@ -1,6 +1,6 @@
-# ResearchSphere: instructions for AI coding assistants
+# ScholarTie: instructions for AI coding assistants
 
-ResearchSphere is a web platform where researchers build a profile, find collaborators
+ScholarTie is a web platform where researchers build a profile, find collaborators
 through AI matching, write papers together in a shared LaTeX editor and get venue
 recommendations. One developer builds it in 30 slices over 12 weeks.
 
@@ -28,6 +28,8 @@ recommendations. One developer builds it in 30 slices over 12 weeks.
   subfields), journal links, locked venues and the run status.
 - `docs/venues-import.md` is the venue import file (FR-14.5, for venues no source lists): columns, rules, time zones
   (AoE), matching by key and the research fields.
+- `design/brand/scholartie/` is the logo kit (read its `USAGE.md`); `docs/ui-guidelines.md`, Brand, says
+  where each version is used. `docs/third-party-notices.md` lists the fonts' licences.
 - `docs/compile.md` is the compile contract (slice 23): jobs and their states, retention, the
   worker's internal operations, the sandbox's settings, error parsing, downloads and the threat
   model.

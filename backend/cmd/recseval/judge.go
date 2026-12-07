@@ -197,7 +197,7 @@ func runJudgeExport(ctx context.Context, o options, getenv func(string) string, 
 	}
 
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "# ResearchSphere judgement sheet (slice 28, docs/evaluation.md). Fill every relevant cell with 1 (relevant) or 0 (not), or only those of the lists marked human_sample, then run make eval-judge-score. ai_relevant is the AI judge's (make eval-judge-ai), never a person's.\n")
+	fmt.Fprintf(&b, "# ScholarTie judgement sheet (slice 28, docs/evaluation.md). Fill every relevant cell with 1 (relevant) or 0 (not), or only those of the lists marked human_sample, then run make eval-judge-score. ai_relevant is the AI judge's (make eval-judge-ai), never a person's.\n")
 	fmt.Fprintf(&b, "%s%s%s%s\n", rubricPrefix, rubricSearchDef, rubricVenueSep, rubricVenueDef)
 	fmt.Fprintf(&b, "%s%s exported from %s, commit %s, model %s. Only fictional accounts.\n",
 		exportedPrefix, time.Now().UTC().Format("2006-01-02"), describeTarget(devURL), shortCommit(o.commit), model)

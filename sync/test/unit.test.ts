@@ -25,8 +25,8 @@ describe("config", () => {
       "http://localhost:3002", "https://a.example", "https://b.example",
       "http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000", "http://127.0.0.1:3001",
     ]);
-    const prod = loadConfig({ ...base, APP_ENV: "production", APP_BASE_URL: "https://researchsphere.example" });
-    assert.deepEqual(prod.allowedOrigins, ["https://researchsphere.example"], "no local origin in production");
+    const prod = loadConfig({ ...base, APP_ENV: "production", APP_BASE_URL: "https://scholartie.example" });
+    assert.deepEqual(prod.allowedOrigins, ["https://scholartie.example"], "no local origin in production");
     assert.throws(() => loadConfig({ ...base, SYNC_ALLOWED_ORIGINS: "not a url" }), /SYNC_ALLOWED_ORIGINS/);
     assert.throws(() => loadConfig({ ...base, SYNC_ALLOWED_ORIGINS: "ftp://x.example" }), /SYNC_ALLOWED_ORIGINS/);
     assert.throws(() => loadConfig({ ...base, APP_ENV: "staging" }), /APP_ENV/);

@@ -1,6 +1,8 @@
 package email
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -26,7 +28,7 @@ func TestRenderContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "You have 12 unread messages on ResearchSphere"; r.Subject != want {
+	if want := "You have 12 unread messages on ScholarTie"; r.Subject != want {
 		t.Errorf("Subject = %q, want %q", r.Subject, want)
 	}
 	for _, part := range []struct{ name, body string }{{"text", r.Text}, {"html", r.HTML}} {
@@ -51,7 +53,7 @@ func TestRenderSingularAndNothingExtra(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "You have 1 unread message on ResearchSphere"; r.Subject != want {
+	if want := "You have 1 unread message on ScholarTie"; r.Subject != want {
 		t.Errorf("Subject = %q, want %q", r.Subject, want)
 	}
 	for _, body := range []string{r.Text, r.HTML} {
@@ -84,13 +86,17 @@ func TestRenderEscapesNames(t *testing.T) {
 	}
 }
 
-// The HTML loads nothing: no images, stylesheets, scripts or fonts, and links only to this site.
+// The HTML loads nothing but the logo from this site: no other image, stylesheet, script or
+// font, and it links only to this site.
 func TestRenderLoadsNothingRemote(t *testing.T) {
 	r, err := Render(digest(), base)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, banned := range []string{"<img", "<link", "<script", "@import", "url(", "<iframe", "background-image"} {
+	if n := strings.Count(strings.ToLower(r.HTML), "<img"); n != 1 {
+		t.Errorf("HTML has %d images, want only the logo", n)
+	}
+	for _, banned := range []string{"<link", "<script", "@import", "url(", "<iframe", "background-image"} {
 		if strings.Contains(strings.ToLower(r.HTML), banned) {
 			t.Errorf("HTML contains %q", banned)
 		}
@@ -101,5 +107,39 @@ func TestRenderLoadsNothingRemote(t *testing.T) {
 				t.Errorf("link outside the site: %q", u)
 			}
 		}
+	}
+}
+
+// The HTML shows the brand kit's colour logo on white (@2x, 925 x 256) 160 pixels wide, from
+// an absolute address on the site, with "ScholarTie" as its alternative text; the plain text
+// has no logo.
+func TestRenderLogo(t *testing.T) {
+	r, err := Render(digest(), "https://scholartie.example/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := regexp.MustCompile(`<img [^>]*>`).FindString(r.HTML)
+	for _, want := range []string{
+		`src="https://scholartie.example/brand/scholartie-horizontal-colour-on-white@2x.png"`,
+		`width="160"`, `height="44"`, `alt="ScholarTie"`,
+	} {
+		if !strings.Contains(img, want) {
+			t.Errorf("logo %q lacks %s", img, want)
+		}
+	}
+	if strings.Contains(r.Text, "scholartie-horizontal") || strings.Contains(r.Text, ".png") {
+		t.Errorf("plain text mentions the logo:\n%s", r.Text)
+	}
+}
+
+// The logo file the email points to is the one the web client serves.
+func TestLogoFileExists(t *testing.T) {
+	path := filepath.Join("..", "..", "..", "..", "..", "frontend", "public", filepath.FromSlash(strings.TrimPrefix(LogoPath, "/")))
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatalf("the email's logo is not in frontend/public: %v", err)
+	}
+	if info.Size() == 0 {
+		t.Fatal("the email's logo is empty")
 	}
 }

@@ -347,7 +347,7 @@ func validResult(r domain.Result) error {
 }
 
 // cutNote ends a log that was cut at its limit.
-const cutNote = "\n[ResearchSphere: the log was cut here at 2 MiB.]\n"
+const cutNote = "\n[ScholarTie: the log was cut here at 2 MiB.]\n"
 
 // truncateLog keeps the beginning of a log within max bytes of valid UTF-8 (the database's
 // compile_jobs_log_size), ending with a note when it was cut.

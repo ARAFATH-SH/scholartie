@@ -12,7 +12,7 @@ export const faq: FaqEntry[] = [
     // FR-4.5, FR-5.5, section 2.2 (visitors see only the landing page), FR-2.8.
     question: "Who can see my profile?",
     answer:
-      "Only people who are signed in to ResearchSphere. Visitors who are not signed in see this page and nothing else. " +
+      "Only people who are signed in to ScholarTie. Visitors who are not signed in see this page and nothing else. " +
       "Your profile shows your interests, skills, education and only the publications you have confirmed. " +
       "You can delete your account, and with it your profile, posts and connections, at any time.",
   },
@@ -21,7 +21,7 @@ export const faq: FaqEntry[] = [
     question: "How does AI matching work?",
     answer:
       "A pretrained language model turns your interests, skills, headline, bio and the titles and abstracts of your " +
-      "confirmed publications into a summary of what your research is about. ResearchSphere then suggests the 10 " +
+      "confirmed publications into a summary of what your research is about. ScholarTie then suggests the 10 " +
       "researchers whose profiles are most similar, each with a match percentage and up to 3 topics you share. " +
       "It never ranks people by citation, publication or connection counts, and one interest or skill is enough to get suggestions.",
   },
@@ -36,7 +36,7 @@ export const faq: FaqEntry[] = [
     // Section 2.5 (nothing is trained or fine-tuned), AI-7.2, AI-8.3, NFR-9.1.
     question: "Is my data used to train AI?",
     answer:
-      "No. ResearchSphere uses pretrained models and does not train or fine-tune any model. The optional writing " +
+      "No. ScholarTie uses pretrained models and does not train or fine-tune any model. The optional writing " +
       "assistant sends the text you ask it about to an outside language model, and it asks for your agreement before the first time it does.",
   },
 ];

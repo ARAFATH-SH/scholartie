@@ -31,7 +31,7 @@ export function reportSessionLost(): void {
 // included, because two refreshes at once end the session (lib/api/auth-fetch.ts).
 export const refreshSession = createSessionRefresher(async () => (await plain.POST("/auth/refresh")).response.status);
 
-// The one client for the ResearchSphere API. Paths, parameters and response
+// The one client for the ScholarTie API. Paths, parameters and response
 // bodies are typed from docs/openapi.yaml (run `make generate` after changing it).
 // A 401 renews the session once and retries once (lib/api/auth-fetch.ts).
 export const api = createClient<paths>({

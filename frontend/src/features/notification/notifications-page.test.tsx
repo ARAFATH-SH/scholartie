@@ -91,7 +91,7 @@ afterEach(() => {
 });
 
 describe("NotificationsPage", () => {
-  it("shows a system notification with the ResearchSphere mark and its own sentence", async () => {
+  it("shows a system notification with the ScholarTie mark and its own sentence", async () => {
     const warning: Notification = {
       id: "n-09",
       type: "account_warning",
@@ -105,15 +105,15 @@ describe("NotificationsPage", () => {
 
     const [row] = rows();
     const link = within(row).getByRole("link", {
-      name: "Unread: You received a warning from ResearchSphere. Tap to read it.",
+      name: "Unread: You received a warning from ScholarTie. Tap to read it.",
     });
     expect(link.getAttribute("href")).toBe(warning.link);
-    expect(within(row).getByText("RS")).toBeTruthy();
-    expect(within(row).getByRole("button", { name: "Mark notification from ResearchSphere as read" })).toBeTruthy();
+    expect(row.querySelector('img[data-logo="app-icon"]')).toBeTruthy();
+    expect(within(row).getByRole("button", { name: "Mark notification from ScholarTie as read" })).toBeTruthy();
     expect(within(row).queryByRole("button", { name: /Accept/ })).toBeNull();
   });
 
-  it("says a sent file was blocked, from ResearchSphere, linking to the conversation (FR-16.7)", async () => {
+  it("says a sent file was blocked, from ScholarTie, linking to the conversation (FR-16.7)", async () => {
     const blocked: Notification = {
       id: "n-11",
       type: "attachment_blocked",
@@ -130,7 +130,7 @@ describe("NotificationsPage", () => {
       name: "Unread: A file you sent was removed because it failed a security check.",
     });
     expect(link.getAttribute("href")).toBe(blocked.link);
-    expect(within(row).getByText("RS")).toBeTruthy();
+    expect(row.querySelector('img[data-logo="app-icon"]')).toBeTruthy();
   });
 
   it("says who added me to which group, by its current name, linking to it (FR-16.6)", async () => {

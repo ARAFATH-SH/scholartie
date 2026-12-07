@@ -40,7 +40,7 @@ describe("WarningBanner", () => {
   it("shows while a warning is pending and links to the newest", async () => {
     mockPending.mockResolvedValue({ ok: true, data: [warning({ id: "new" }), warning({ id: "old" })] });
     render(<WarningBanner />);
-    expect((await screen.findByRole("status")).textContent).toContain("You received a warning from ResearchSphere.");
+    expect((await screen.findByRole("status")).textContent).toContain("You received a warning from ScholarTie.");
     expect(screen.getByRole("link", { name: "Read it" }).getAttribute("href")).toBe("/warnings/new");
   });
 

@@ -1,10 +1,10 @@
-# ResearchSphere: Software Requirements Specification
+# ScholarTie: Software Requirements Specification
 
 Oct 7, 2026 · All Arafath Shojib · ID 232-35-146 · Version 1.0 (draft)
 
 ## 1. Introduction
 
-This document states what ResearchSphere version 1.0 must do. It expands the 15 functional, 8 AI and 7 non-functional requirements of the [project proposal](https://claude.ai/code/artifact/57472ace-7221-4d81-a134-2861ec22c9cc) into numbered statements that can each be built and tested on their own.
+This document states what ScholarTie version 1.0 must do. It expands the 15 functional, 8 AI and 7 non-functional requirements of the [project proposal](https://claude.ai/code/artifact/57472ace-7221-4d81-a134-2861ec22c9cc) into numbered statements that can each be built and tested on their own.
 
 ### 1.1 Purpose
 
@@ -12,7 +12,7 @@ The document is the single reference for what to build. Its readers are the deve
 
 ### 1.2 Product scope
 
-ResearchSphere is a web platform for researchers and students. A user builds a research profile, finds collaborators and projects through AI matching, writes a paper with a team in a shared LaTeX editor, and gets a ranked list of venues for that paper. Section 8 lists what version 1.0 leaves out.
+ScholarTie is a web platform for researchers and students. A user builds a research profile, finds collaborators and projects through AI matching, writes a paper with a team in a shared LaTeX editor, and gets a ranked list of venues for that paper. Section 8 lists what version 1.0 leaves out.
 
 ### 1.3 Definitions
 
@@ -49,13 +49,13 @@ ResearchSphere is a web platform for researchers and students. A user builds a r
 
 ### 1.5 References
 
-1. [ResearchSphere: Project Proposal](https://claude.ai/code/artifact/57472ace-7221-4d81-a134-2861ec22c9cc), 5 October 2026.
+1. [ResearchSphere: Project Proposal](https://claude.ai/code/artifact/57472ace-7221-4d81-a134-2861ec22c9cc), 5 October 2026. The product was called ResearchSphere when the proposal was written and was renamed ScholarTie on 7 December 2026, before the first deployment.
 2. IEEE Std 830-1998, Recommended Practice for Software Requirements Specifications.
 3. ISO/IEC/IEEE 29148:2018, Systems and software engineering: Life cycle processes: Requirements engineering.
 
 ## 2. Overall Description
 
-ResearchSphere is a new, standalone web system with three kinds of user and three roles inside each project.
+ScholarTie is a new, standalone web system with three kinds of user and three roles inside each project.
 
 ### 2.1 Product perspective
 

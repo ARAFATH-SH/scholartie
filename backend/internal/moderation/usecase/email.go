@@ -17,18 +17,18 @@ func email(to domain.Account, subject, body string) domain.Email {
 }
 
 func warningEmail(to domain.Account, reason string) domain.Email {
-	return email(to, "A warning about your ResearchSphere account", fmt.Sprintf(
-		"An administrator has warned you about your use of ResearchSphere.\n\nReason:\n%s\n\nPlease log in to acknowledge this warning.", reason))
+	return email(to, "A warning about your ScholarTie account", fmt.Sprintf(
+		"An administrator has warned you about your use of ScholarTie.\n\nReason:\n%s\n\nPlease log in to acknowledge this warning.", reason))
 }
 
 func restrictionEmail(to domain.Account, reason string, ends time.Time) domain.Email {
-	return email(to, "You cannot send messages on ResearchSphere for now", fmt.Sprintf(
+	return email(to, "You cannot send messages on ScholarTie for now", fmt.Sprintf(
 		"An administrator has stopped you sending messages and message requests until %s. Everything else keeps working.\n\nReason:\n%s",
 		ends.UTC().Format(timeLayout), reason))
 }
 
 func liftEmail(to domain.Account, reason string) domain.Email {
-	return email(to, "You can send messages on ResearchSphere again", fmt.Sprintf(
+	return email(to, "You can send messages on ScholarTie again", fmt.Sprintf(
 		"An administrator has ended the restriction on your account, so you can send messages again.\n\nReason:\n%s", reason))
 }
 
@@ -37,12 +37,12 @@ func suspensionEmail(to domain.Account, reason string, until *time.Time) domain.
 	if until != nil {
 		how = "until " + until.UTC().Format(timeLayout)
 	}
-	return email(to, "Your ResearchSphere account is suspended", fmt.Sprintf(
+	return email(to, "Your ScholarTie account is suspended", fmt.Sprintf(
 		"An administrator has suspended your account %s. You cannot log in during this time.\n\nReason:\n%s", how, reason))
 }
 
 func restoreEmail(to domain.Account, reason string) domain.Email {
-	return email(to, "Your ResearchSphere account is restored", fmt.Sprintf(
+	return email(to, "Your ScholarTie account is restored", fmt.Sprintf(
 		"An administrator has ended the suspension of your account, so you can log in again.\n\nReason:\n%s", reason))
 }
 
@@ -52,6 +52,6 @@ func removalEmail(to domain.Account, kind domain.ContentKind, reason string) dom
 	if kind == domain.ContentComment {
 		what = "comment"
 	}
-	return email(to, "An administrator removed your "+what+" on ResearchSphere", fmt.Sprintf(
+	return email(to, "An administrator removed your "+what+" on ScholarTie", fmt.Sprintf(
 		"An administrator has removed one of your %ss, so nobody can see it any more.\n\nReason:\n%s", what, reason))
 }

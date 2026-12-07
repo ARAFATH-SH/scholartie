@@ -1,4 +1,4 @@
-# ResearchSphere sync server (slice 22, docs/sync.md): Hocuspocus and Yjs on Node.js 22. Node
+# ScholarTie sync server (slice 22, docs/sync.md): Hocuspocus and Yjs on Node.js 22. Node
 # runs the TypeScript sources directly (type stripping), so there is no build step. Build from
 # the repository root: docker compose build sync.
 

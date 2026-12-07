@@ -1,4 +1,4 @@
-# ResearchSphere CI (NFR-7): runs on every pull request to main and every push to main, and
+# ScholarTie CI (NFR-7): runs on every pull request to main and every push to main, and
 # nightly for the real-ClamAV test and the real AI model (docs/decisions.md, 2026-11-12 and
 # 2026-11-14).
 #

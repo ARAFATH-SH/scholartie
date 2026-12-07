@@ -12,7 +12,7 @@ import (
 
 func TestSendMultipart(t *testing.T) {
 	host, port, got := fakeServer(t)
-	m := New(Options{Host: host, Port: port, From: mail.Address{Name: "ResearchSphere", Address: "no-reply@rs.example"}, TLS: NoTLS})
+	m := New(Options{Host: host, Port: port, From: mail.Address{Name: "ScholarTie", Address: "no-reply@rs.example"}, TLS: NoTLS})
 
 	err := m.SendMultipart(t.Context(), Message{
 		To: "ada@example.org", ToName: "Ada\r\nBcc: victim@evil.test", Subject: "You have 3 unread messages\r\nBcc: victim@evil.test",

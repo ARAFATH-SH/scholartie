@@ -37,7 +37,7 @@ Nothing runs without `VENUE_SYNC_CONTACT_EMAIL` (503 `venue_sync_unconfigured`).
 
 ## Politeness
 
-- Every request sends `User-Agent: ResearchSphere/1.0 (+https://github.com/ARAFATH-SH/researchsphere; mailto:<VENUE_SYNC_CONTACT_EMAIL>)`.
+- Every request sends `User-Agent: ScholarTie/1.0 (+https://github.com/ARAFATH-SH/researchsphere; mailto:<VENUE_SYNC_CONTACT_EMAIL>)`.
 - At most 4 requests a second per source, 15 seconds per request, 20 minutes per run.
 - A timeout, a dropped connection, 429 or a 5xx is tried again 3 times, after 1, 4 and 16
   seconds (plus up to a quarter at random), or after the `Retry-After` the answer gives (at

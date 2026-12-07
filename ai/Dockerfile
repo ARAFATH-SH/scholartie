@@ -1,4 +1,4 @@
-# ResearchSphere AI service (AI-1): embeddings with intfloat/multilingual-e5-base on the CPU.
+# ScholarTie AI service (AI-1): embeddings with intfloat/multilingual-e5-base on the CPU.
 # The model is NOT in the image: it is downloaded at its pinned revision into the `aimodels`
 # volume on the first start (or by `make ai-fetch-model`) and kept across rebuilds
 # (docs/decisions.md). Build from the repository root: docker compose build ai.

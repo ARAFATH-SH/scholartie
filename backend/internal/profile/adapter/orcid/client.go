@@ -30,7 +30,7 @@ const (
 const maxBody = 8 << 20
 
 // userAgent names the project, as for OpenAlex.
-const userAgent = "ResearchSphere/1.0 (+https://github.com/ARAFATH-SH/researchsphere)"
+const userAgent = "ScholarTie/1.0 (+https://github.com/ARAFATH-SH/researchsphere)"
 
 // Config says where ORCID is and how long to wait. Zero values take the defaults.
 type Config struct {

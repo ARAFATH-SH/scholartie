@@ -105,7 +105,7 @@ function SuspendedNotice({ reason, until }: Suspension) {
       <strong className="font-medium">
         {until ? `This account is suspended until ${dateAndTime(until)}.` : "This account is permanently suspended."}
       </strong>
-      {reason ? ` Reason: ${reason}` : ""} Contact the ResearchSphere administrators if you think this is a mistake.
+      {reason ? ` Reason: ${reason}` : ""} Contact the ScholarTie administrators if you think this is a mistake.
     </AuthAlert>
   );
 }

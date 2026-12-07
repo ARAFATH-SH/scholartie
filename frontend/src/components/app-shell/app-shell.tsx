@@ -25,7 +25,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <RealtimeConnector />
       <header className="sticky top-0 z-50 h-[52px] border-b border-rs-nav-border bg-rs-surface font-rs-ui text-rs-nav-text max-[480px]:hidden">
         <Container className="flex h-[52px] items-center gap-2">
-          <Logo href="/home" markOnly />
+          <Logo href="/home" variant="app" />
           <Search id="site-search" variant="top" />
           <nav aria-label="Main" className="ml-auto flex h-full">
             <Tabs variant="top" />

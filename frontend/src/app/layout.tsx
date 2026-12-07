@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { connection } from "next/server";
 
 import { DevApiStatus } from "@/features/health/dev-api-status";
+import { publicBaseUrl, siteMetadata, siteViewport } from "@/lib/site-metadata";
 
 import "./globals.css";
 
@@ -19,10 +20,13 @@ const sourceSans = localFont({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  title: "ResearchSphere",
-  description: "Find collaborators, write papers together and choose where to publish.",
-};
+// The metadata is made per request, so the preview image's absolute address follows
+// APP_BASE_URL as the server has it (src/lib/site-metadata.ts).
+export function generateMetadata(): Metadata {
+  return siteMetadata(publicBaseUrl(process.env.APP_BASE_URL));
+}
+
+export const viewport: Viewport = siteViewport;
 
 // The root layout holds only the document. The (public) and (app) route groups add the
 // signed-out top bar or the signed-in shell (docs/ui-guidelines.md). The page is white, as

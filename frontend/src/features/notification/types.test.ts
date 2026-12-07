@@ -91,12 +91,12 @@ describe("feed notification sentences (FR-9.3, FR-9.7, FR-15.2)", () => {
     expect(linkFor(n)).toBe(`/posts/${postId}`);
   });
 
-  it("gives an administrator's removal with its reason, from ResearchSphere", () => {
+  it("gives an administrator's removal with its reason, from ScholarTie", () => {
     expect(sentenceFor(feedNotice({ type: "post_removed", actor: undefined, link: "/feed", reason: "Advertising" }))).toBe(
-      "Your post was removed by ResearchSphere: Advertising",
+      "Your post was removed by ScholarTie: Advertising",
     );
     expect(sentenceFor(feedNotice({ type: "comment_removed", actor: undefined, link: "/feed" }))).toBe(
-      "Your comment was removed by ResearchSphere.",
+      "Your comment was removed by ScholarTie.",
     );
   });
 

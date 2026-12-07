@@ -157,7 +157,7 @@ func TestDigestEndToEnd(t *testing.T) {
 	for i := range 7 {
 		total += 8 - i
 	}
-	if want := fmt.Sprintf("You have %d unread messages on ResearchSphere", total); got[0].Subject != want {
+	if want := fmt.Sprintf("You have %d unread messages on ScholarTie", total); got[0].Subject != want {
 		t.Errorf("Subject = %q, want %q", got[0].Subject, want)
 	}
 	for _, want := range []string{"Person 0 (8)", "Person 4 (4)", "and 2 more conversations", "You have 2 message requests.", testAppBaseURL + "/messaging"} {
