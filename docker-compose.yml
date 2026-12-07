@@ -35,7 +35,7 @@ services:
 
   # Local email (FR-1.3): catches every message the API sends. Inbox at http://localhost:8025.
   mailpit:
-    image: axllent/mailpit:v1.31.2
+    image: axllent/mailpit:v1.34.0
     ports:
       - "127.0.0.1:${SMTP_PORT:-1025}:1025"   # SMTP
       - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"  # web inbox
@@ -108,7 +108,7 @@ services:
   # instead of passing it as clean; the API then marks the file failed, never serves it.
   # The image writes each CLAMD_CONF_ variable into clamd.conf at start.
   clamav:
-    image: clamav/clamav:1.4.6
+    image: clamav/clamav:1.5.4
     environment:
       CLAMD_CONF_StreamMaxLength: 210M
       CLAMD_CONF_MaxFileSize: 210M
