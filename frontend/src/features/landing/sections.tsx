@@ -235,7 +235,7 @@ const features: Feature[] = [
   {
     id: "feature-matching",
     title: "AI collaborator matching",
-    text: "ResearchSphere reads what your research is about and suggests the people and projects that fit it, with the topics you share.",
+    text: "ScholarTie reads what your research is about and suggests the people and projects that fit it, with the topics you share.",
     points: [
       "Ten suggested researchers with a match percentage",
       "Up to three shared interests or skills for each",
@@ -358,7 +358,7 @@ export function Audience() {
 
 const storySteps = [
   "Lina, a master's student, signs up and fills in her profile with her interests, skills and her thesis abstract.",
-  "ResearchSphere matches her with two researchers who work on the same questions. She sends both a connection request, and they accept.",
+  "ScholarTie matches her with two researchers who work on the same questions. She sends both a connection request, and they accept.",
   "They start a project and write the paper together in the shared LaTeX editor, each seeing the others' changes as they type.",
   "With the abstract in place, they compare the recommended venues and pick one whose submission deadline is six weeks away.",
 ];

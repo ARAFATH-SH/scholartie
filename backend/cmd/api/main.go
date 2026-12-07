@@ -1,4 +1,4 @@
-// Command api runs the ResearchSphere API server. Settings come from environment
+// Command api runs the ScholarTie API server. Settings come from environment
 // variables; see .env.example in the repository root. This is the only package that
 // wires modules and platform together.
 package main

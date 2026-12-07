@@ -1,6 +1,6 @@
 Hello {{.FullName}},
 
-You have {{.Headline}} on ResearchSphere that you haven't read for a day:
+You have {{.Headline}} on ScholarTie that you haven't read for a day:
 {{range .Lines}}
 - {{.Name}} ({{.Count}}){{end}}{{if .More}}
 - {{.More}}{{end}}

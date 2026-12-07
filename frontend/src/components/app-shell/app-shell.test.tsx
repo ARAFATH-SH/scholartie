@@ -67,6 +67,19 @@ describe("AppShell", () => {
     expect(screen.getByText("content")).toBeTruthy();
   });
 
+  // The bar is white (design/screens/Home.html), so it has the colour logo: horizontal above
+  // 768px, the icon alone below, linking to Home (design/brand/scholartie/USAGE.md).
+  it("has the colour ScholarTie logo linking to Home in the top bar", () => {
+    mockPathname.mockReturnValue("/home");
+    const { container } = render(<AppShell>x</AppShell>);
+    const header = container.querySelector("header") as HTMLElement;
+    const home = within(header).getByRole("link", { name: "ScholarTie" });
+    expect(home.getAttribute("href")).toBe("/home");
+    expect(home.querySelector('img[data-logo="horizontal"]')?.getAttribute("alt")).toBe("ScholarTie");
+    expect(home.querySelector('img[data-logo="icon"]')?.getAttribute("alt")).toBe("ScholarTie");
+    expect(home.querySelector('img[data-logo="icon-white"]')).toBeNull();
+  });
+
   it("moves the top bar's tabs to a fixed 56px bottom bar under 640px", () => {
     mockPathname.mockReturnValue("/home");
     render(<AppShell>x</AppShell>);

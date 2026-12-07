@@ -153,7 +153,7 @@ func providerServer(t *testing.T, o tlsServerOptions) (port int, pool *x509.Cert
 func providerMailer(port int, pool *x509.CertPool, mode TLSMode) *Mailer {
 	m := New(Options{
 		Host: "127.0.0.1", Port: port, TLS: mode,
-		From:     mail.Address{Name: "ResearchSphere", Address: "no-reply@rs.example"},
+		From:     mail.Address{Name: "ScholarTie", Address: "no-reply@rs.example"},
 		Username: "apikey", Password: "provider-secret",
 	})
 	m.rootCAs = pool

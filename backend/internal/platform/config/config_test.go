@@ -127,7 +127,7 @@ func TestLoad(t *testing.T) {
 		},
 		{
 			name:    "mail from not an address",
-			vars:    map[string]string{"DATABASE_URL": testDBURL, "REDIS_URL": testRedisURL, "MAIL_FROM": "ResearchSphere"},
+			vars:    map[string]string{"DATABASE_URL": testDBURL, "REDIS_URL": testRedisURL, "MAIL_FROM": "ScholarTie"},
 			wantErr: []string{"MAIL_FROM"},
 		},
 		{
@@ -214,7 +214,7 @@ func TestLoadMailSettings(t *testing.T) {
 		if cfg.SMTPHost != "localhost" || cfg.SMTPPort != 1025 {
 			t.Errorf("SMTP = %s:%d, want localhost:1025", cfg.SMTPHost, cfg.SMTPPort)
 		}
-		if cfg.MailFrom.Address != "no-reply@researchsphere.local" || cfg.MailFrom.Name != "ResearchSphere" {
+		if cfg.MailFrom.Address != "no-reply@scholartie.local" || cfg.MailFrom.Name != "ScholarTie" {
 			t.Errorf("MailFrom = %+v", cfg.MailFrom)
 		}
 		if cfg.AppBaseURL != "http://localhost:3000" {

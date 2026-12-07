@@ -34,7 +34,7 @@ import (
 const (
 	previewTimeout      = 5 * time.Second
 	previewMaxRedirects = 3
-	previewUserAgent    = "ResearchSphereBot/1.0 (link preview)"
+	previewUserAgent    = "ScholarTieBot/1.0 (link preview)"
 )
 
 // postFeed is what the feed's files need from main.

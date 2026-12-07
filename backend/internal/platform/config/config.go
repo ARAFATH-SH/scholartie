@@ -27,7 +27,7 @@ const (
 	DefaultLogLevel   = "info"
 	DefaultSMTPHost   = "localhost"
 	DefaultSMTPPort   = 1025
-	DefaultMailFrom   = "ResearchSphere <no-reply@researchsphere.local>"
+	DefaultMailFrom   = "ScholarTie <no-reply@scholartie.local>"
 	DefaultAppBaseURL = "http://localhost:3000"
 	DefaultS3Region   = "us-east-1"
 	// OpenAlex (FR-5.2); tests point it at a fake server.
@@ -398,7 +398,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	from, err := mail.ParseAddress(orDefault(getenv("MAIL_FROM"), DefaultMailFrom))
 	if err != nil {
-		errs = append(errs, errors.New("MAIL_FROM must be an email address, such as ResearchSphere <no-reply@example.org>"))
+		errs = append(errs, errors.New("MAIL_FROM must be an email address, such as ScholarTie <no-reply@example.org>"))
 	} else {
 		cfg.MailFrom = *from
 	}

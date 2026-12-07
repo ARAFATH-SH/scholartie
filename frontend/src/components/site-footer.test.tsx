@@ -13,15 +13,15 @@ const column = (name: string) =>
 describe("SiteFooter", () => {
   it("has the brand and the copyright, but no API status (not in the design)", () => {
     render(<SiteFooter />);
-    expect(screen.getByRole("link", { name: "ResearchSphere" }).getAttribute("href")).toBe("/");
-    expect(screen.getByText("ResearchSphere © 2026")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "ScholarTie" }).getAttribute("href")).toBe("/");
+    expect(screen.getByText("ScholarTie © 2026")).toBeTruthy();
     expect(screen.queryByText(/API:/)).toBeNull();
   });
 
   it("has the three link columns, linking unbuilt pages to #", () => {
     render(<SiteFooter />);
     expect(column("About")).toEqual([
-      ["About ResearchSphere", "#"],
+      ["About ScholarTie", "#"],
       ["Community guidelines", "#"],
       ["Privacy & terms", "#"],
       ["Accessibility", "#"],
@@ -82,7 +82,7 @@ describe("SiteFooter compact", () => {
       ["Settings", "/settings/account"],
       ["Safety center", "#"],
     ]);
-    expect(within(footer).getByText("ResearchSphere © 2026")).toBeTruthy();
+    expect(within(footer).getByText("ScholarTie © 2026")).toBeTruthy();
     expect(within(footer).queryByRole("combobox")).toBeNull();
   });
 });

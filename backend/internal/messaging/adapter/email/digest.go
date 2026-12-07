@@ -1,7 +1,9 @@
 // Package email renders the unread message digest (FR-16.11) as a plain-text and an HTML
 // email. It shows only what domain.Digest holds: counts, the names of people and groups, and
 // links to this site. Never message text, attachment names or message IDs (NFR-13). The HTML
-// has inline styles only: no images, remote stylesheets, fonts or tracking.
+// has inline styles only and one image, the ScholarTie logo from this site (the same file
+// for everyone, so it tells the site nothing about who opened the email): no remote
+// stylesheets, fonts or tracking.
 package email
 
 import (
@@ -48,9 +50,15 @@ type view struct {
 	Requests       string
 	MessagingURL   string
 	UnsubscribeURL string
+	LogoURL        string
 }
 
-// Render renders d with links under appBaseURL (APP_BASE_URL, such as https://researchsphere.org).
+// LogoPath is the brand kit's colour horizontal logo on white at twice its size (925 x 256),
+// served by the web client from frontend/public (design/brand/scholartie). The email shows it
+// 160 pixels wide; the plain-text version has no logo.
+const LogoPath = "/brand/scholartie-horizontal-colour-on-white@2x.png"
+
+// Render renders d with links under appBaseURL (APP_BASE_URL, such as https://scholartie.example).
 func Render(d domain.Digest, appBaseURL string) (Rendered, error) {
 	base := strings.TrimRight(appBaseURL, "/")
 	q := url.Values{"token": {d.UnsubscribeToken}}.Encode()
@@ -59,6 +67,7 @@ func Render(d domain.Digest, appBaseURL string) (Rendered, error) {
 		Headline:       headline(d.Unread),
 		MessagingURL:   base + "/messaging",
 		UnsubscribeURL: base + "/unsubscribe?" + q,
+		LogoURL:        base + LogoPath,
 	}
 	for _, c := range d.Top {
 		name := oneLine(c.Name)
@@ -87,7 +96,7 @@ func Render(d domain.Digest, appBaseURL string) (Rendered, error) {
 		return Rendered{}, fmt.Errorf("render digest html: %w", err)
 	}
 	return Rendered{
-		Subject: "You have " + headline(d.Unread) + " on ResearchSphere",
+		Subject: "You have " + headline(d.Unread) + " on ScholarTie",
 		Text:    text.String(), HTML: html.String(),
 		ListUnsubscribeURL: base + "/api/v1/unsubscribe?" + q,
 	}, nil

@@ -122,7 +122,7 @@ func (g *generator) venue(k int, today time.Time) sampleVenue {
 		f.fill("{interest} in {context}"),
 		f.fill("datasets and benchmarks of {object}"),
 	}
-	in.Scope = fmt.Sprintf("This is a fictional sample call for papers, made for testing ResearchSphere.\n\n"+
+	in.Scope = fmt.Sprintf("This is a fictional sample call for papers, made for testing ScholarTie.\n\n"+
 		"%s invites original work on %s and %s.\n\n**Topics** include:\n- %s\n- %s\n- %s\n\n%s",
 		name, strings.ToLower(topic), f.slot("interest2"), topics[0], topics[1], topics[2], f.fill(pick(r, c.Abstracts)))
 	return sampleVenue{seq: k, cluster: c.ID, in: in}

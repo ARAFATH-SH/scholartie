@@ -144,7 +144,7 @@ func TestFetchWorkRequest(t *testing.T) {
 	if q.Get("mailto") != "dev@example.org" || !strings.Contains(q.Get("select"), "abstract_inverted_index") {
 		t.Errorf("query = %v", q)
 	}
-	if ua := r.Header.Get("User-Agent"); !strings.HasPrefix(ua, "ResearchSphere/") || !strings.Contains(ua, "mailto:dev@example.org") {
+	if ua := r.Header.Get("User-Agent"); !strings.HasPrefix(ua, "ScholarTie/") || !strings.Contains(ua, "mailto:dev@example.org") {
 		t.Errorf("User-Agent = %q", ua)
 	}
 

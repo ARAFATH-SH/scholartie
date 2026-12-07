@@ -208,7 +208,7 @@ func TestUnauthenticated(t *testing.T) {
 	}
 }
 
-// A system notification has no actor: the client shows it as from ResearchSphere (FR-15.5).
+// A system notification has no actor: the client shows it as from ScholarTie (FR-15.5).
 func TestListSystemNotification(t *testing.T) {
 	svc := &fakeService{page: domain.Page{Items: []domain.Item{{
 		Notification: domain.Notification{ID: notifID, Type: domain.TypeAccountWarning, SubjectID: reqID, CreatedAt: at},

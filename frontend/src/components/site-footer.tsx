@@ -4,14 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { Container } from "@/components/Container";
-import { LogoSquare } from "@/components/logo";
+import { LogoImage } from "@/components/logo";
 
 // Most pages behind these links do not exist yet; they link to "#" until they do.
 const columns = [
   {
     title: "About",
     links: [
-      { href: "#", label: "About ResearchSphere" },
+      { href: "#", label: "About ScholarTie" },
       { href: "#", label: "Community guidelines" },
       { href: "#", label: "Privacy & terms" },
       { href: "#", label: "Accessibility" },
@@ -98,9 +98,9 @@ export function SiteFooter({ variant = "full" }: { variant?: Exclude<FooterVaria
               {link.label}
             </Link>
           ))}
-          <span className="mt-1 flex w-full items-center justify-center gap-1.5">
-            <LogoSquare size="sm" />
-            <span className="text-rs-footer-muted">ResearchSphere © 2026</span>
+          <span className="mt-1 flex w-full items-center justify-center">
+            <LogoImage version="icon" height={24} decorative />
+            <span className="text-rs-footer-muted">ScholarTie © 2026</span>
           </span>
         </div>
       </footer>
@@ -113,11 +113,10 @@ export function SiteFooter({ variant = "full" }: { variant?: Exclude<FooterVaria
     >
       <Container className="grid grid-cols-[minmax(150px,1.1fr)_repeat(3,minmax(110px,1fr))_minmax(190px,1.4fr)_minmax(150px,1fr)] gap-y-4 py-6 max-[640px]:px-4 max-[960px]:grid-cols-3 max-[960px]:gap-4 max-[560px]:grid-cols-2">
         <div className="pr-4 max-[960px]:col-span-full max-[960px]:p-0">
-          <Link href="/" className={`inline-flex items-center gap-1.5 text-rs-body font-bold text-rs-accent ${linkFocus}`}>
-            <LogoSquare size="sm" />
-            ResearchSphere
+          <Link href="/" className={`-m-1.5 inline-flex ${linkFocus}`}>
+            <LogoImage version="horizontal" height={25} />
           </Link>
-          <p className="mt-1.5 text-rs-footer-muted">ResearchSphere © 2026</p>
+          <p className="mt-1.5 text-rs-footer-muted">ScholarTie © 2026</p>
         </div>
 
         {columns.map((column) => (

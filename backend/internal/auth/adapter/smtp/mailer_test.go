@@ -78,7 +78,7 @@ func fakeServer(t *testing.T) (host string, port int, got <-chan received) {
 
 func TestSendVerification(t *testing.T) {
 	host, port, got := fakeServer(t)
-	m := New(Options{Host: host, Port: port, From: mail.Address{Name: "ResearchSphere", Address: "no-reply@rs.example"}, TLS: NoTLS})
+	m := New(Options{Host: host, Port: port, From: mail.Address{Name: "ScholarTie", Address: "no-reply@rs.example"}, TLS: NoTLS})
 	link := "https://rs.example/verify-email#token=" + strings.Repeat("A", 43)
 
 	err := m.SendVerification(t.Context(), domain.VerificationEmail{To: "ada@example.org", FullName: "Ada Lovelace", Link: link})
@@ -103,7 +103,7 @@ func TestSendVerification(t *testing.T) {
 	if got := msg.Header.Get("To"); got != `"Ada Lovelace" <ada@example.org>` {
 		t.Errorf("To = %q", got)
 	}
-	if got := msg.Header.Get("From"); got != `"ResearchSphere" <no-reply@rs.example>` {
+	if got := msg.Header.Get("From"); got != `"ScholarTie" <no-reply@rs.example>` {
 		t.Errorf("From = %q", got)
 	}
 	body, err := io.ReadAll(quotedprintable.NewReader(msg.Body))
@@ -178,7 +178,7 @@ func TestSendVerificationServerDown(t *testing.T) {
 
 func TestSendPasswordReset(t *testing.T) {
 	host, port, got := fakeServer(t)
-	m := New(Options{Host: host, Port: port, From: mail.Address{Name: "ResearchSphere", Address: "no-reply@rs.example"}, TLS: NoTLS})
+	m := New(Options{Host: host, Port: port, From: mail.Address{Name: "ScholarTie", Address: "no-reply@rs.example"}, TLS: NoTLS})
 	link := "https://rs.example/reset-password#token=" + strings.Repeat("A", 43)
 
 	err := m.SendPasswordReset(t.Context(), domain.PasswordResetEmail{To: "ada@example.org", FullName: "Ada\r\nBcc: victim@evil.test", Link: link})
@@ -194,7 +194,7 @@ func TestSendPasswordReset(t *testing.T) {
 	if err != nil {
 		t.Fatalf("message does not parse: %v\n%s", err, r.data)
 	}
-	if got := msg.Header.Get("Subject"); got != "Reset your ResearchSphere password" {
+	if got := msg.Header.Get("Subject"); got != "Reset your ScholarTie password" {
 		t.Errorf("Subject = %q", got)
 	}
 	if bcc := msg.Header.Get("Bcc"); bcc != "" {
@@ -214,7 +214,7 @@ func TestSendPasswordReset(t *testing.T) {
 // A message another module wrote: its name and subject cannot add headers (FR-15.8).
 func TestSendText(t *testing.T) {
 	host, port, got := fakeServer(t)
-	m := New(Options{Host: host, Port: port, From: mail.Address{Name: "ResearchSphere", Address: "no-reply@rs.example"}, TLS: NoTLS})
+	m := New(Options{Host: host, Port: port, From: mail.Address{Name: "ScholarTie", Address: "no-reply@rs.example"}, TLS: NoTLS})
 
 	err := m.SendText(t.Context(), "ada@example.org", "Ada\r\nBcc: victim@evil.test", "Hello\r\nBcc: victim@evil.test", "Reason:\nSpam in messages")
 	if err != nil {

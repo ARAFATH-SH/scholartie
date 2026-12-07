@@ -82,7 +82,7 @@ func New(o Options) *Client {
 		c.maxRedirects = DefaultMaxRedirects
 	}
 	if c.userAgent == "" {
-		c.userAgent = "ResearchSphere-LinkPreview/1.0"
+		c.userAgent = "ScholarTie-LinkPreview/1.0"
 	}
 	dialer := &net.Dialer{Timeout: c.timeout, Control: c.control}
 	c.connect = dialer.DialContext

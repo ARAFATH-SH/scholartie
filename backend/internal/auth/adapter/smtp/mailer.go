@@ -89,7 +89,7 @@ func (m *Mailer) SendVerification(ctx context.Context, msg domain.VerificationEm
 	name := oneLine(msg.FullName)
 	body := fmt.Sprintf(`Hello %s,
 
-Please confirm your email address for ResearchSphere by opening this link:
+Please confirm your email address for ScholarTie by opening this link:
 
 %s
 
@@ -105,7 +105,7 @@ func (m *Mailer) SendPasswordReset(ctx context.Context, msg domain.PasswordReset
 	name := oneLine(msg.FullName)
 	body := fmt.Sprintf(`Hello %s,
 
-Someone asked to reset the password of your ResearchSphere account. To choose a new
+Someone asked to reset the password of your ScholarTie account. To choose a new
 password, open this link:
 
 %s
@@ -114,7 +114,7 @@ The link works once and expires in 1 hour. Setting a new password signs you out 
 every device. If you did not ask for this, you can ignore this email: your password
 stays the same.
 `, name, msg.Link)
-	return m.send(ctx, mail.Address{Name: name, Address: msg.To}, "Reset your ResearchSphere password", body)
+	return m.send(ctx, mail.Address{Name: name, Address: msg.To}, "Reset your ScholarTie password", body)
 }
 
 // SendText sends a plain-text message that another module wrote (FR-15.8). The subject and body
@@ -228,7 +228,7 @@ var errNoStartTLS = errors.New("smtp: the server does not offer STARTTLS")
 // messageID returns a new Message-ID at the sender's domain. Providers and DKIM signing
 // expect every message to have one.
 func (m *Mailer) messageID() string {
-	domainPart := "researchsphere.local"
+	domainPart := "scholartie.local"
 	if _, d, ok := strings.Cut(m.from.Address, "@"); ok && d != "" {
 		domainPart = d
 	}

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { AuthCard } from "@/features/auth/auth-card";
 import { ForgotPasswordForm } from "@/features/auth/forgot-password-form";
 
-export const metadata: Metadata = { title: "Forgot password · ResearchSphere" };
+export const metadata: Metadata = { title: "Forgot password · ScholarTie" };
 
 export default function Page() {
   return (

@@ -1,4 +1,4 @@
-# ResearchSphere
+# ScholarTie
 
 An AI-powered research collaboration and networking platform.
 

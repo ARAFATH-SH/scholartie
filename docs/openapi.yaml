@@ -1,8 +1,8 @@
-# ResearchSphere API contract (SRS 5.3). Change this file before a handler,
+# ScholarTie API contract (SRS 5.3). Change this file before a handler,
 # then run `make generate` to regenerate backend/internal/api/api.gen.go.
 openapi: 3.0.3
 info:
-  title: ResearchSphere API
+  title: ScholarTie API
   version: 0.1.0
   description: |
     JSON API between the web client and the API server. Every error response uses the
@@ -10024,7 +10024,7 @@ components:
     NotificationActor:
       type: object
       description: |
-        The user who caused the notification. A system notification comes from ResearchSphere
+        The user who caused the notification. A system notification comes from ScholarTie
         and has no actor: the field is left out, and a client treats null the same way.
       nullable: true
       required: [userId, fullName, photoUrl]

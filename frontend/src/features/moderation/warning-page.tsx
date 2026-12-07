@@ -70,7 +70,7 @@ export function WarningPage({ warningId }: { warningId: string }) {
   return (
     <section aria-labelledby="warning-title" className={cardClass}>
       <h1 id="warning-title" className="text-rs-lead leading-rs-snug font-medium text-rs-text">
-        A warning from ResearchSphere
+        A warning from ScholarTie
       </h1>
       <p className="text-rs-caption text-rs-text-muted">{dateOnly(warning.createdAt)}</p>
       <p className="text-rs-body whitespace-pre-wrap text-rs-text">{warning.reason}</p>

@@ -85,7 +85,7 @@ const mainText = "\\documentclass{article}\n\\begin{document}\n\\shapplot{fig}\n
 const texts: Record<string, string> = { [main.id]: mainText, [intro.id]: "\\section{Intro}\n\\cite{x" };
 
 const me = { id: "u-me", name: "Me Myself" };
-const notice = "Before you use the writing assistant\n\nWhen you ask the assistant for help, ResearchSphere sends text to Groq.\n\n- To explain a compile error, it sends 20 lines.";
+const notice = "Before you use the writing assistant\n\nWhen you ask the assistant for help, ScholarTie sends text to Groq.\n\n- To explain a compile error, it sends 20 lines.";
 const v1 = "0123456789abcdef0123456789abcdef";
 const v2 = "fedcba9876543210fedcba9876543210";
 const resetsAt = "2026-12-02T18:00:00Z";

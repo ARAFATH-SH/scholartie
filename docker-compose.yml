@@ -1,4 +1,4 @@
-# ResearchSphere: local development services (PostgreSQL, Redis, Mailpit, MinIO, ClamAV, AI).
+# ScholarTie: local development services (PostgreSQL, Redis, Mailpit, MinIO, ClamAV, AI).
 # Start with `make up`, stop with `make down`. Values come from .env (see .env.example).
 name: researchsphere
 

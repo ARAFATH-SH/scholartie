@@ -3513,7 +3513,7 @@ type MyJoinRequestPage struct {
 
 // Notification defines model for Notification.
 type Notification struct {
-	// Actor The user who caused the notification. A system notification comes from ResearchSphere
+	// Actor The user who caused the notification. A system notification comes from ScholarTie
 	// and has no actor: the field is left out, and a client treats null the same way.
 	Actor     *NotificationActor `json:"actor,omitempty"`
 	CreatedAt time.Time          `json:"createdAt"`
@@ -3575,7 +3575,7 @@ type Notification struct {
 	Type NotificationType `json:"type"`
 }
 
-// NotificationActor The user who caused the notification. A system notification comes from ResearchSphere
+// NotificationActor The user who caused the notification. A system notification comes from ScholarTie
 // and has no actor: the field is left out, and a client treats null the same way.
 type NotificationActor struct {
 	FullName string `json:"fullName"`

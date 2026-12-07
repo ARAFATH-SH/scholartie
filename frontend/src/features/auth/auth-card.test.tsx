@@ -10,7 +10,7 @@ describe("AuthCard", () => {
   });
 
   it("links to sign in and to join only when asked", () => {
-    const { rerender } = render(<AuthCard title="Join ResearchSphere" signInLink />);
+    const { rerender } = render(<AuthCard title="Join ScholarTie" signInLink />);
     expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/login");
     expect(screen.queryByRole("link", { name: "Join now" })).toBeNull();
 

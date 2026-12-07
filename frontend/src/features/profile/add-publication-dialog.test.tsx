@@ -125,9 +125,9 @@ describe("AddPublicationDialog, Add by DOI", () => {
     mockFromDOI.mockResolvedValue({ ok: true, data: { ...publication(1), linked: true } });
     await lookUp();
     expect(
-      await screen.findByText("This publication is already on ResearchSphere; you'll be added as an author."),
+      await screen.findByText("This publication is already on ScholarTie; you'll be added as an author."),
     ).toBeTruthy();
-    expect(screen.getByText("Found on ResearchSphere — check before saving")).toBeTruthy();
+    expect(screen.getByText("Found on ScholarTie — check before saving")).toBeTruthy();
     click("Confirm & add");
     await waitFor(() => expect(props.onAdded).toHaveBeenCalledWith("Added you as an author"));
   });

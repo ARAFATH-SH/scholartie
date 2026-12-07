@@ -28,7 +28,7 @@ const tabs: { id: Tab; label: string }[] = [
 ];
 
 // addedMessage is the toast after a publication is added; linked means it was already on
-// ResearchSphere and the user became one of its authors (FR-5.4).
+// ScholarTie and the user became one of its authors (FR-5.4).
 export function addedMessage(linked: boolean): string {
   return linked ? "Added you as an author" : "Publication added";
 }

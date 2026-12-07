@@ -147,7 +147,7 @@ export function DoiTab({
         >
           <p className="text-rs-caption font-medium text-rs-heading">
             {preview.existsAlready
-              ? "Found on ResearchSphere — check before saving"
+              ? "Found on ScholarTie — check before saving"
               : "Found on OpenAlex — check before saving"}
           </p>
           <p className="text-rs-lead font-bold break-words text-rs-text">
@@ -166,7 +166,7 @@ export function DoiTab({
           ) : (
             preview.existsAlready && (
               <p className="rounded-control bg-rs-accent-soft px-2.5 py-2 text-rs-caption text-rs-heading">
-                This publication is already on ResearchSphere; you&apos;ll be
+                This publication is already on ScholarTie; you&apos;ll be
                 added as an author.
               </p>
             )

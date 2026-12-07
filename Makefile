@@ -1,4 +1,4 @@
-# ResearchSphere: project commands. Run `make help` to list them.
+# ScholarTie: project commands. Run `make help` to list them.
 # Recipe lines in a Makefile must start with a TAB character, not spaces.
 
 SHELL := /bin/bash

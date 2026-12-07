@@ -23,9 +23,9 @@ describe("proxy", () => {
 
   it("adds HSTS when the site is served over https", () => {
     const before = process.env.APP_BASE_URL;
-    process.env.APP_BASE_URL = "https://researchsphere.example";
+    process.env.APP_BASE_URL = "https://scholartie.example";
     try {
-      expect(proxy(new NextRequest("https://researchsphere.example/")).headers.get("Strict-Transport-Security")).toMatch(/^max-age=/);
+      expect(proxy(new NextRequest("https://scholartie.example/")).headers.get("Strict-Transport-Security")).toMatch(/^max-age=/);
     } finally {
       if (before === undefined) delete process.env.APP_BASE_URL;
       else process.env.APP_BASE_URL = before;

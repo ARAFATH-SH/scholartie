@@ -10,7 +10,7 @@ describe("venueCalendar", () => {
       [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//ResearchSphere//Venues//EN",
+        "PRODID:-//ScholarTie//Venues//EN",
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
         "BEGIN:VEVENT",

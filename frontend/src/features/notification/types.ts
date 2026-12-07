@@ -8,7 +8,7 @@ import type { Notification } from "./api";
 const sentences: Partial<Record<string, (name: string, n: Notification) => string>> = {
   connection_request_received: (name) => `${name} sent you a connection request.`,
   connection_request_accepted: (name) => `${name} accepted your connection request.`,
-  account_warning: () => "You received a warning from ResearchSphere. Tap to read it.",
+  account_warning: () => "You received a warning from ScholarTie. Tap to read it.",
   attachment_blocked: () => "A file you sent was removed because it failed a security check.",
   group_added: (name, n) => (n.subject ? `${name} added you to ${n.subject.title}.` : `${name} added you to a group.`),
   project_join_request: (name, n) => `${name} asked to join ${projectName(n)}.`,
@@ -22,8 +22,8 @@ const sentences: Partial<Record<string, (name: string, n: Notification) => strin
   project_ownership_transferred: (name, n) => `${name} made you the owner of ${projectName(n)}.`,
   post_comment: (name) => `${name} commented on your post.`,
   post_like: (name, n) => `${likers(name, n.othersCount)} liked your post.`,
-  post_removed: (_, n) => `Your post was removed by ResearchSphere${reasonText(n)}`,
-  comment_removed: (_, n) => `Your comment was removed by ResearchSphere${reasonText(n)}`,
+  post_removed: (_, n) => `Your post was removed by ScholarTie${reasonText(n)}`,
+  comment_removed: (_, n) => `Your comment was removed by ScholarTie${reasonText(n)}`,
   post_attachment_blocked: () => "A file you attached to a post was removed because it failed a virus check.",
 };
 
@@ -44,10 +44,10 @@ function projectName(n: Notification): string {
   return n.subject ? n.subject.title : "a project";
 }
 
-// senderName is who a notification is from: its actor, or ResearchSphere for a system
+// senderName is who a notification is from: its actor, or ScholarTie for a system
 // notification, which has none.
 export function senderName(n: Notification): string {
-  return n.actor?.fullName ?? "ResearchSphere";
+  return n.actor?.fullName ?? "ScholarTie";
 }
 
 // sentenceFor returns the notification's sentence, or null for an unknown type.

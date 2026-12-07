@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { LogoImage } from "@/components/logo";
+
 import type { ProjectRole } from "../api";
 
 const roleLabels: Record<ProjectRole, string> = { owner: "Owner", editor: "Editor", viewer: "Viewer" };
@@ -40,13 +42,8 @@ export function WorkspaceBar({
   return (
     <header className="bg-rs-accent-strong text-rs-surface">
       <div className="flex min-h-14 flex-wrap items-center gap-3 px-4 py-1.5">
-        <Link href="/home" aria-label="ResearchSphere home" className={`flex-none ${focusRing}`}>
-          <span
-            aria-hidden="true"
-            className="flex size-[34px] items-center justify-center rounded-control bg-rs-surface text-rs-body font-bold text-rs-accent-strong"
-          >
-            RS
-          </span>
+        <Link href="/home" className={`-mx-[7px] flex-none ${focusRing}`}>
+          <LogoImage version="icon-white" height={28} />
         </Link>
         <Link
           href={`/projects/${projectId}`}

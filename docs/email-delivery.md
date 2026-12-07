@@ -11,7 +11,7 @@ Mailpit to a provider, or from one provider to another.
 | `SMTP_HOST`, `SMTP_PORT` | The server. Locally Mailpit: `localhost`, `1025`. |
 | `SMTP_TLS` | `starttls` (connect in plain text, then require STARTTLS; usually port 587), `tls` (TLS from the first byte; usually port 465) or `none` (plain text; Mailpit only). With `starttls`, a server that does not offer STARTTLS is an error, never a silent fall back to plain text. |
 | `SMTP_USERNAME`, `SMTP_PASSWORD` | The provider's SMTP login, sent with AUTH PLAIN over the encrypted connection. Set both or neither. The password is never logged. |
-| `MAIL_FROM` | The sender, such as `ResearchSphere <no-reply@mail.example.org>`. Its domain must be one you set up at the provider (below). Each message gets a `Message-ID` at this domain. |
+| `MAIL_FROM` | The sender, such as `ScholarTie <no-reply@mail.example.org>`. Its domain must be one you set up at the provider (below). Each message gets a `Message-ID` at this domain. |
 | `APP_ENV` | `production` turns on the checks below. |
 
 With `APP_ENV=production` the API **refuses to start** when `SMTP_TLS` is `none`, `SMTP_HOST`

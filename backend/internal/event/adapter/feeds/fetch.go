@@ -27,7 +27,7 @@ const (
 	DefaultRetries   = 3
 	DefaultBackoff   = time.Second // then 4 s, then 16 s
 	maxRetryAfter    = time.Minute
-	projectUserAgent = "ResearchSphere/1.0 (+https://github.com/ARAFATH-SH/researchsphere"
+	projectUserAgent = "ScholarTie/1.0 (+https://github.com/ARAFATH-SH/researchsphere"
 )
 
 // UserAgent is the User-Agent of every request: the project and the operator's contact

@@ -19,7 +19,7 @@ const VerificationTTL = 24 * time.Hour
 
 // Config holds the settings the usecase needs.
 type Config struct {
-	// AppBaseURL is where the web client runs, such as https://researchsphere.example.
+	// AppBaseURL is where the web client runs, such as https://scholartie.example.
 	// Verification links point to its /verify-email page, reset links to /reset-password.
 	AppBaseURL string
 	// Sessions, when set, hears when sessions end, so open sockets can close.

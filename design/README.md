@@ -1,4 +1,4 @@
-# Design reference (ResearchSphere UI Screens, Claude Design)
+# Design reference (ScholarTie UI Screens, Claude Design)
 
 Reference only. Not served by the app, not imported by code.
 
