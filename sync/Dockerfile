@@ -2,12 +2,12 @@
 # runs the TypeScript sources directly (type stripping), so there is no build step. Build from
 # the repository root: docker compose build sync.
 
-FROM node:22.23.3-alpine AS deps
+FROM node:26.13.1-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
-FROM node:22.23.3-alpine
+FROM node:26.13.1-alpine
 ENV NODE_ENV=production SYNC_HOST=0.0.0.0 SYNC_PORT=8091
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
