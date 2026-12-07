@@ -562,7 +562,7 @@ jobs:
       # The backend job's unit profile, so the report below is unit and integration together.
       - name: Download unit coverage
         if: needs.backend.result == 'success'
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           name: coverage-go-unit
           path: backend
