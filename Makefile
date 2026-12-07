@@ -196,6 +196,13 @@ restore-test: ## Restore the newest backup (or dir=backups/<time>) into a scratc
 DISPOSABLE_DOMAINS_URL := https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf
 DISPOSABLE_DOMAINS_FILE := backend/internal/auth/adapter/emaildomain/disposable_domains.txt
 
+prod-check: ## Run the production compose on this machine (scholartie.test, Caddy's local CA, ports 18080/18443) and check it from outside, then remove it: AI=1, CLAMAV=1 and COMPILE=1 add those services
+	@scripts/prod-check.sh
+
+prod-admin: ## On the production server: give an existing, verified account the admin role: make prod-admin email=you@example.org
+	@test -n "$$email" || (echo "Usage: make prod-admin email=you@example.org" && exit 1)
+	@deploy/deploy.sh admin "$$email"
+
 update-disposable-domains: ## Download the latest list of disposable email domains into the backend (review and commit the result)
 	curl -fsSL --max-time 60 -o "$(DISPOSABLE_DOMAINS_FILE).download" "$(DISPOSABLE_DOMAINS_URL)"
 	@count=$$(grep -c . "$(DISPOSABLE_DOMAINS_FILE).download"); \

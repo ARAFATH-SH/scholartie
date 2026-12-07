@@ -9,34 +9,45 @@
 #                  same snapshot the dump was taken from, and the number of objects mirrored
 #
 # make restore-test restores the newest backup into a scratch database and compares it with the
-# manifest. Settings come from .env (POSTGRES_USER, POSTGRES_DB, S3_*). Refuses APP_ENV=production:
-# production backups need the hosting decision (SRS 8.2), where the dump goes off the machine.
+# manifest. Settings come from .env (POSTGRES_USER, POSTGRES_DB, S3_*).
+#
+# Production (docs/deploy.md, "Production on Oracle Cloud") runs it through deploy/deploy.sh
+# backup and the scholartie-backup timer, which set:
+#   BACKUP_PRODUCTION=1  without it APP_ENV=production is refused, so a stray `make backup`
+#                        with production settings does nothing
+#   COMPOSE              the compose command (default `docker compose`, the development stack)
+#   BACKUP_ROOT          where the dated folders go (default backups)
+#   BACKUP_NETWORK       the Docker network the mc client joins (default host)
+#   BACKUP_S3_ENDPOINT   storage as seen from that network (default S3_ENDPOINT, or 127.0.0.1:9000)
 
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
-if [[ "${APP_ENV:-}" == production ]]; then
-	echo "backup: refusing APP_ENV=production; see docs/deploy.md (Backups)" >&2
+if [[ "${APP_ENV:-}" == production && "${BACKUP_PRODUCTION:-}" != 1 ]]; then
+	echo "backup: refusing APP_ENV=production; run deploy/deploy.sh backup (docs/deploy.md, Backups)" >&2
 	exit 1
 fi
+read -r -a compose <<< "${COMPOSE:-docker compose}"
+backup_root=${BACKUP_ROOT:-backups}
 : "${POSTGRES_USER:?set POSTGRES_USER (.env)}" "${POSTGRES_DB:?set POSTGRES_DB (.env)}"
 : "${S3_BUCKET:?set S3_BUCKET (.env)}" "${S3_ACCESS_KEY:?}" "${S3_SECRET_KEY:?}"
-endpoint=${S3_ENDPOINT:-127.0.0.1:9000}
-minio_image=$(docker compose config --images minio | head -1)
+endpoint=${BACKUP_S3_ENDPOINT:-${S3_ENDPOINT:-127.0.0.1:9000}}
+minio_image=$("${compose[@]}" config --images minio | head -1)
 
-dir="backups/$(date -u +%Y%m%dT%H%M%SZ)"
+dir="$backup_root/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$dir/bucket"
+dir=$(cd "$dir" && pwd)
 
 # One REPEATABLE READ transaction exports its snapshot; pg_dump uses it, and the counts are read
 # in it, so the manifest matches the dump exactly even while the API writes.
-coproc PSQL { docker compose exec -T postgres psql -X -q -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"; }
+coproc PSQL { "${compose[@]}" exec -T postgres psql -X -q -At -U "$POSTGRES_USER" -d "$POSTGRES_DB"; }
 echo "BEGIN ISOLATION LEVEL REPEATABLE READ; SELECT pg_export_snapshot();" >&"${PSQL[1]}"
 read -r snapshot <&"${PSQL[0]}"
 cleanup() { echo "ROLLBACK;" >&"${PSQL[1]}" 2>/dev/null || true; exec {PSQL[1]}>&- 2>/dev/null || true; }
 trap cleanup EXIT
 
-docker compose exec -T postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --snapshot="$snapshot" > "$dir/db.dump"
+"${compose[@]}" exec -T postgres pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --snapshot="$snapshot" > "$dir/db.dump"
 
 {
 	echo "SELECT 'version ' || version FROM schema_migrations;"
@@ -51,9 +62,9 @@ while read -r line <&"${PSQL[0]}"; do
 	echo "$line" >> "$manifest"
 done
 
-docker run --rm --network host --entrypoint mc -u "$(id -u):$(id -g)" -e HOME=/tmp \
+docker run --rm --network "${BACKUP_NETWORK:-host}" --entrypoint mc -u "$(id -u):$(id -g)" -e HOME=/tmp \
 	-e MC_HOST_src="http://$S3_ACCESS_KEY:$S3_SECRET_KEY@$endpoint" \
-	-v "$root/$dir/bucket:/backup" "$minio_image" mirror --quiet "src/$S3_BUCKET" /backup >/dev/null
+	-v "$dir/bucket:/backup" "$minio_image" mirror --quiet "src/$S3_BUCKET" /backup >/dev/null
 objects=$(find "$dir/bucket" -type f | wc -l)
 echo "objects $objects" >> "$manifest"
 

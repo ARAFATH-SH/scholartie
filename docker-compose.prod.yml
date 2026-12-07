@@ -1,0 +1,385 @@
+# ScholarTie in production on ONE server (docs/deploy.md, "Production on Oracle Cloud"). The
+# development stack stays in docker-compose.yml; nothing here is used by make up.
+#
+# Run it only through deploy/deploy.sh, which passes --env-file .env.prod (made by
+# deploy/gen-env.sh, never committed) and the image tag. By hand:
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod <command>
+#
+# Layout (docs/decisions.md, 2026-12-08):
+# - Caddy is the only service with a published port (80, 443/tcp, 443/udp). It ends TLS and
+#   routes SITE_DOMAIN to web, api (and its WebSocket) and sync, and FILES_DOMAIN to MinIO.
+# - Three networks. `edge`: what Caddy reaches (web, api, sync, minio). `backend`: the data
+#   stores and what uses them. `internal` (no route out): the API's internal listener, the sync
+#   server and the compile worker, which sees nothing else.
+# - Each service gets only the settings it needs, listed under `environment` (never an
+#   env_file): the compile worker knows only its own token.
+# - The Docker socket goes into compile-worker only (root on this host; an accepted risk on one
+#   server, docs/decisions.md). Its compiles run in the sandbox image, without a network.
+# - Migrations run once, in `migrate`, before the API starts (depends_on ... completed).
+name: scholartie
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-restart: &restart
+  restart: unless-stopped
+  logging: *logging
+
+services:
+  caddy:
+    <<: *restart
+    image: caddy:2.10@sha256:c3d7ee5d2b11f9dc54f947f68a734c84e9c9666c92c88a7f30b9cba5da182adb
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN in .env.prod}
+      FILES_DOMAIN: ${FILES_DOMAIN:?set FILES_DOMAIN in .env.prod}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env.prod}
+      CADDY_GLOBAL: ${CADDY_GLOBAL:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    networks:
+      edge:
+        ipv4_address: 172.28.10.10
+        # The API reaches storage at FILES_DOMAIN (S3_ENDPOINT) through Caddy on this network,
+        # with the real certificate, instead of leaving the host for its own public address.
+        aliases:
+          - ${FILES_DOMAIN}
+    # Started, not healthy: the API's health includes storage, which it reaches through Caddy.
+    depends_on:
+      web:
+        condition: service_started
+      api:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 256m }
+
+  web:
+    <<: *restart
+    build:
+      context: ./frontend
+      args:
+        API_URL: http://api:8080
+        NEXT_PUBLIC_WS_URL: wss://${SITE_DOMAIN}/api/v1/ws
+        NEXT_PUBLIC_SYNC_URL: wss://${SITE_DOMAIN}/sync
+        APP_BASE_URL: https://${SITE_DOMAIN}
+    image: scholartie-web:${IMAGE_TAG:-latest}
+    environment:
+      APP_BASE_URL: https://${SITE_DOMAIN}
+      STORAGE_ORIGIN: https://${FILES_DOMAIN}
+    networks:
+      edge:
+        ipv4_address: 172.28.10.11
+    depends_on:
+      api:
+        condition: service_started
+    deploy:
+      resources:
+        limits: { cpus: "1.5", memory: 1g }
+
+  migrate:
+    image: migrate/migrate:v4.18.3@sha256:39b59b389634e43bb3f2d4e94bc1edef0775ec2a9a3540ce6a2cf330e5daae55
+    command: ["-path", "/migrations", "-database", "postgres://${POSTGRES_USER:-researchsphere}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-researchsphere}?sslmode=disable", "up"]
+    volumes:
+      - ./backend/db/migrations:/migrations:ro
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    logging: *logging
+
+  api:
+    <<: *restart
+    build: ./backend
+    image: scholartie-api:${IMAGE_TAG:-latest}
+    environment:
+      APP_ENV: production
+      API_PORT: "8080"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_BASE_URL: https://${SITE_DOMAIN}
+      DATABASE_URL: postgres://${POSTGRES_USER:-researchsphere}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-researchsphere}?sslmode=disable
+      DB_MAX_CONNS: "20"
+      DB_MIN_CONNS: "2"
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379/0
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      UNSUBSCRIBE_SECRET: ${UNSUBSCRIBE_SECRET:?set UNSUBSCRIBE_SECRET}
+      # Caddy and the Next.js server (docs/deploy.md, "Client addresses behind proxies").
+      TRUSTED_PROXIES: 172.28.10.10/32,172.28.10.11/32
+      TEST_EMAIL_DOMAINS: ""
+      S3_ENDPOINT: ${FILES_DOMAIN}:443
+      S3_USE_SSL: "true"
+      S3_REGION: us-east-1
+      S3_BUCKET: ${S3_BUCKET:-researchsphere}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:?set SMTP_USERNAME}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?set SMTP_PASSWORD}
+      MAIL_FROM: ${MAIL_FROM:?set MAIL_FROM}
+      OPENALEX_MAILTO: ${VENUE_SYNC_CONTACT_EMAIL:-}
+      VENUE_SYNC_DAILY: ${VENUE_SYNC_DAILY:-true}
+      VENUE_SYNC_CONTACT_EMAIL: ${VENUE_SYNC_CONTACT_EMAIL:-}
+      CLAMAV_ADDR: clamav:3310
+      CLAMAV_MAX_BYTES: 210M
+      AI_SERVICE_URL: http://ai:8000
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?set AI_SERVICE_TOKEN}
+      SYNC_SERVICE_TOKEN: ${SYNC_SERVICE_TOKEN:?set SYNC_SERVICE_TOKEN}
+      COMPILE_SERVICE_TOKEN: ${COMPILE_SERVICE_TOKEN:?set COMPILE_SERVICE_TOKEN}
+      # The internal listener, on the `internal` network's address only (docs/sync.md).
+      INTERNAL_API_ADDR: 172.28.30.10:8081
+      COMPILE_MAX_PDF_BYTES: 100M
+      COMPILE_MAX_INPUT_BYTES: 384M
+      ASSISTANT_BASE_URL: ${ASSISTANT_BASE_URL:-}
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-}
+      ASSISTANT_API_KEY: ${ASSISTANT_API_KEY:-}
+      ASSISTANT_PROVIDER_NAME: ${ASSISTANT_PROVIDER_NAME:-}
+      # Only make prod-check sets it: Caddy's local test CA plus the usual roots.
+      SSL_CERT_FILE: ${API_SSL_CERT_FILE:-}
+    networks:
+      edge: {}
+      backend: {}
+      internal:
+        ipv4_address: 172.28.30.10
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 2g }
+
+  postgres:
+    <<: *restart
+    image: pgvector/pgvector:0.8.1-pg16@sha256:33198da2828a14c30348d2ccb4750833d5ed9a44c88d840a0e523d7417120337
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-researchsphere}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-researchsphere}
+      # UTF-8 everywhere (names and text in Bangla and other scripts); C.UTF-8 needs no locale package.
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+    command: ["postgres", "-c", "shared_buffers=1GB", "-c", "effective_cache_size=3GB", "-c", "max_connections=100"]
+    shm_size: 256m
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 4g }
+
+  redis:
+    <<: *restart
+    image: redis:7.4@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+    # Append-only file: rate-limit windows, sessions' revocations and the sync server's live
+    # state survive a restart. A password although only the backend network reaches it.
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 1g }
+
+  minio:
+    <<: *restart
+    image: cgr.dev/chainguard/minio@sha256:cff197fef764642223ef9f4444c903d51aee9b544a7be8bc007fef6b7b00d136
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD}
+      MC_HOST_local: http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@localhost:9000
+    volumes:
+      - miniodata:/data
+    networks: [edge, backend]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 1g }
+
+  # One-shot, on every start: the private bucket, the API's own key limited to that bucket
+  # (docs/decisions.md 2026-10-20: never the root key), and CORS for the site's origin only
+  # (presigned POST uploads, docs/deploy.md). Safe to run again.
+  minio-init:
+    image: cgr.dev/chainguard/minio@sha256:cff197fef764642223ef9f4444c903d51aee9b544a7be8bc007fef6b7b00d136
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MC_HOST_local: http://${MINIO_ROOT_USER}:${MINIO_ROOT_PASSWORD}@minio:9000
+      S3_BUCKET: ${S3_BUCKET:-researchsphere}
+      APP_KEY: ${S3_ACCESS_KEY}
+      APP_SECRET: ${S3_SECRET_KEY}
+      CORS_ORIGIN: https://${SITE_DOMAIN}
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        set -e;
+        mc mb --ignore-existing "local/$$S3_BUCKET";
+        mc anonymous set private "local/$$S3_BUCKET";
+        printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation","s3:ListBucketMultipartUploads"],"Resource":["arn:aws:s3:::%s"]},{"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:AbortMultipartUpload","s3:ListMultipartUploadParts"],"Resource":["arn:aws:s3:::%s/*"]}]}' "$$S3_BUCKET" "$$S3_BUCKET" > /tmp/app-policy.json;
+        mc admin policy create local scholartie-app /tmp/app-policy.json;
+        mc admin user add local "$$APP_KEY" "$$APP_SECRET";
+        mc admin policy attach local scholartie-app --user "$$APP_KEY" >/dev/null 2>&1 || mc admin user info local "$$APP_KEY" | grep -q scholartie-app;
+        mc admin config set local api cors_allow_origin="$$CORS_ORIGIN";
+        echo "minio-init: bucket $$S3_BUCKET private, app key limited to it, CORS $$CORS_ORIGIN"
+    networks: [backend]
+    restart: "no"
+    logging: *logging
+
+  # Malware scan (FR-16.7, NFR-13). clamav/clamav has no arm64 build; the Debian-based image of
+  # the same release has (docs/decisions.md, 2026-12-08). Limits as in docker-compose.yml.
+  clamav:
+    <<: *restart
+    image: clamav/clamav-debian:1.4.6@sha256:806639a6e3a45ae1d6f3932722c3e016e5b93452f93d444538f697c39d6af16b
+    environment:
+      CLAMD_CONF_StreamMaxLength: 210M
+      CLAMD_CONF_MaxFileSize: 210M
+      CLAMD_CONF_MaxScanSize: 420M
+      CLAMD_CONF_AlertExceedsMax: "yes"
+    volumes:
+      - clamavdb:/var/lib/clamav
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 180s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 3g }
+
+  ai:
+    <<: *restart
+    build: ./ai
+    image: scholartie-ai:${IMAGE_TAG:-latest}
+    environment:
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN}
+    volumes:
+      - aimodels:/models
+    networks: [backend]
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 3g }
+
+  sync:
+    <<: *restart
+    build: ./sync
+    image: scholartie-sync:${IMAGE_TAG:-latest}
+    environment:
+      APP_ENV: production
+      APP_BASE_URL: https://${SITE_DOMAIN}
+      SYNC_HOST: 0.0.0.0
+      SYNC_PORT: "8091"
+      SYNC_SERVICE_TOKEN: ${SYNC_SERVICE_TOKEN}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      API_INTERNAL_URL: http://172.28.30.10:8081/api/v1
+      SYNC_MAX_EDITORS_PER_FILE: "4"
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    networks: [edge, backend, internal]
+    depends_on:
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_started
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 1g }
+
+  # Started only when the Landlock probe passes on this kernel (profile `compile`, set by
+  # deploy/deploy.sh); without it every compile answers 503 compile_unavailable. FROM scratch,
+  # so no healthcheck: it exits, and is restarted, when it cannot reach Docker or the API.
+  compile-worker:
+    <<: *restart
+    profiles: ["compile"]
+    build: ./compile
+    image: scholartie-compile-worker:${IMAGE_TAG:-latest}
+    environment:
+      COMPILE_SERVICE_TOKEN: ${COMPILE_SERVICE_TOKEN}
+      COMPILE_API_URL: http://172.28.30.10:8081
+      COMPILE_IMAGE: scholartie-compile:${IMAGE_TAG:-latest}
+      COMPILE_CONCURRENCY: ${COMPILE_CONCURRENCY:-2}
+      COMPILE_MAX_PDF_BYTES: 100M
+      COMPILE_MAX_INPUT_BYTES: 384M
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:?set DOCKER_GID (getent group docker)}"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+    depends_on:
+      api:
+        condition: service_started
+    stop_grace_period: 90s
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256m }
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.28.10.0/24
+  backend:
+    ipam:
+      config:
+        - subnet: 172.28.20.0/24
+  internal:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.28.30.0/24
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  clamavdb:
+  aimodels:
+  caddydata:
+  caddyconfig:

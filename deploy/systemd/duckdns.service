@@ -1,0 +1,16 @@
+# Keeps <name>.duckdns.org pointing at this server's public address (docs/deploy.md). The
+# token is in /etc/scholartie/duckdns.env (root only), written by deploy/server-setup.sh.
+[Unit]
+Description=Update the DuckDNS address of ScholarTie
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/scholartie/duckdns.env
+# An empty ip= lets DuckDNS take the address the request comes from. The answer is OK or KO.
+ExecStart=/bin/sh -c 'r=$(curl -fsS --max-time 30 "https://www.duckdns.org/update?domains=$DUCKDNS_DOMAIN&token=$DUCKDNS_TOKEN&ip=") && echo "duckdns: $r" && [ "$r" = OK ]'
+DynamicUser=yes
+ProtectSystem=strict
+PrivateTmp=yes
+NoNewPrivileges=yes

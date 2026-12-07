@@ -1,0 +1,70 @@
+# ScholarTie's only public service (docker-compose.prod.yml, docs/deploy.md): Caddy ends TLS
+# (NFR-5) with certificates it gets and renews from Let's Encrypt by itself, redirects http to
+# https, and routes one name to the web client, the API, the API's WebSocket and the sync
+# server's WebSocket, and a second name to object storage.
+#
+# Values come from the container's environment (docker-compose.prod.yml, from .env.prod):
+#   SITE_DOMAIN   the site, such as scholartie.duckdns.org
+#   FILES_DOMAIN  object storage, files.<SITE_DOMAIN>: presigned URLs point here, so a user's
+#                 file never shares the app's origin (docs/decisions.md, 2026-12-08)
+#   ACME_EMAIL    the address Let's Encrypt writes to about expiring certificates
+#   CADDY_GLOBAL  extra global options; empty in production, `local_certs` for make prod-check
+#
+# X-Forwarded-For: Caddy trusts no incoming one (no trusted_proxies) and sends the client's own
+# address, which the API takes because it lists Caddy in TRUSTED_PROXIES (docs/deploy.md).
+
+{
+	{$CADDY_GLOBAL}
+	email {$ACME_EMAIL}
+	# The admin endpoint stays inside the container (localhost:2019, never published), for
+	# the healthcheck and `caddy reload`.
+}
+
+(common) {
+	header -Server
+	log {
+		output stdout
+		format json
+	}
+}
+
+{$SITE_DOMAIN} {
+	import common
+
+	# The API's WebSocket (realtime, docs/realtime.md): straight to the API, never through
+	# Next.js (docs/decisions.md, 2026-11-06). Not compressed.
+	handle /api/v1/ws {
+		reverse_proxy api:8080
+	}
+
+	# The API. The browser calls /api/v1 on the site's own origin, so there is no CORS.
+	handle /api/* {
+		encode zstd gzip
+		reverse_proxy api:8080
+	}
+
+	# The sync server's WebSocket (docs/sync.md): path and Origin kept as the browser sent them;
+	# the sync server accepts only APP_BASE_URL's origin.
+	handle /sync* {
+		reverse_proxy sync:8091 {
+			flush_interval -1
+		}
+	}
+
+	# Every page: the Next.js server, which sets the pages' Content-Security-Policy.
+	handle {
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
+}
+
+{$FILES_DOMAIN} {
+	import common
+
+	# MinIO's S3 API. The Host header passes unchanged, so presigned signatures (made for
+	# FILES_DOMAIN) still match; MinIO itself allows only the site's origin (CORS, minio-init).
+	# The console (port 9001) is not published: use an SSH tunnel (docs/deploy.md).
+	reverse_proxy minio:9000 {
+		flush_interval -1
+	}
+}

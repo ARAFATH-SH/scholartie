@@ -16,6 +16,9 @@ FROM texlive/texlive:latest-full@sha256:b20c42c2a5b1be892c26e6d3b896e9aa20350528
 # execute only, under Landlock), so a compile never executes anything from the noexec /tmp.
 # PAR takes a lock on every start (PAR.pm, _extract_inc), even with nothing to unpack: the lock
 # file is a link into /tmp, the one thing biber writes outside /work.
+# rs-landlock's rules name /usr/lib64, and a missing path is a broken image. Debian on arm64
+# (Oracle's Ampere servers) has no /usr/lib64: an empty one keeps the same rules on both
+# architectures (amd64 already has it, so nothing changes there; docs/decisions.md 2026-12-08).
 ENV RS_BIBER_CACHE=/usr/local/share/rs-biber
 COPY texmf.cnf /tmp/rs-texmf.cnf
 COPY biber-warmup /tmp/rs-biber-warmup
@@ -27,6 +30,7 @@ RUN root="$(kpsewhich -var-value SELFAUTOPARENT)" \
  && rm /tmp/rs-texmf.cnf \
  && rm -rf /usr/share/doc /usr/share/man /usr/share/info \
  && mkdir -p /rs-root/etc \
+ && { [ -e /usr/lib64 ] || mkdir -m 0755 /usr/lib64; } \
  && ln -s usr/bin /rs-root/bin && ln -s usr/sbin /rs-root/sbin \
  && ln -s usr/lib /rs-root/lib && ln -s usr/lib64 /rs-root/lib64 \
  && cp -a /etc/alternatives /etc/ld.so.cache /rs-root/etc/ \

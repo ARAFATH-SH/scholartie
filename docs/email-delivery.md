@@ -38,6 +38,24 @@ Examples (check the provider's current documentation; hosts and ports change):
 Free tiers come first (FR-17.1); moving to a paid plan of the same provider changes nothing
 here.
 
+## Production now: Gmail with an app password (2026-12-08)
+
+The first deployment (`docs/deploy.md`, "Production on Oracle Cloud") sends through a Gmail
+account, as there is no domain of our own yet (`docs/decisions.md`, 2026-12-08):
+
+| Variable | Value |
+| --- | --- |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_TLS` | `smtp.gmail.com` / `587` / `starttls` |
+| `SMTP_USERNAME` | the Gmail address |
+| `SMTP_PASSWORD` | an **app password** (Google Account, Security, 2-Step Verification on, then App passwords; 16 letters). Never the account's own password |
+| `MAIL_FROM` | `ScholarTie <the same Gmail address>`: Gmail rewrites any other sender to the account's address |
+
+`deploy/gen-env.sh` asks for the app password without showing it and writes these into
+`.env.prod`. Gmail signs with its own SPF and DKIM, so there are no DNS records to set; the
+limit is about 500 messages a day, and mail with links to a `duckdns.org` address can land in
+spam at first (`docs/deploy.md`, Troubleshooting). When the site gets its own domain, move to a
+provider above with the DNS records below.
+
 ## DNS records on the sending domain
 
 Set these on the domain of `MAIL_FROM` (the DNS work itself is done in slice 6, with the

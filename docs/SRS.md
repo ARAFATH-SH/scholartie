@@ -579,9 +579,9 @@ The database holds the 18 core kinds of record below, plus 21 added for profile 
 
 Each question blocks the requirement named beside it and needs an answer before that requirement is built.
 
-- [ ] Which language model API will the assistant use, and what does it cost at 30 requests per user per day? (AI-7, AI-8)
-- [ ] Which email service will send verification and reset links? (FR-1.3, FR-2.3)
+- [x] Which language model API will the assistant use, and what does it cost at 30 requests per user per day? (AI-7, AI-8) Decided 8 December 2026: Groq's OpenAI-compatible API on its free tier (docs/decisions.md); any OpenAI-compatible provider is a settings change
+- [x] Which email service will send verification and reset links? (FR-1.3, FR-2.3) Decided 8 December 2026: Gmail SMTP with an app password for the first deployment (docs/email-delivery.md); a provider with our own domain replaces it by settings
 - [x] Which call-for-papers listing will venues come from, and do its terms allow automated import? (FR-14.5) Decided 24 November 2026: conferences are imported daily from open, licence-checked deadline repositories (ccf-deadlines and similar), journals from OpenAlex sources; venues not in any source (including local Bangladeshi events) are added by an administrator. WikiCFP and other sites without an API are not scraped
 - [x] Decided 18 October 2026: photos, figures, PDFs and message attachments are stored in S3-compatible object storage (MinIO for local development; docs/decisions.md, 2026-10-18 and 2026-10-20). (FR-4.6, FR-12.2, FR-13.1, FR-16.7)
-- [ ] What server will host the deployment, and does it have enough memory to run the embedding model and TeX Live together? (NFR-1, NFR-3)
+- [x] What server will host the deployment, and does it have enough memory to run the embedding model and TeX Live together? (NFR-1, NFR-3) Decided 8 December 2026: one Oracle Cloud Always Free Ampere A1 server (arm64, 4 CPUs, 24 GB), which holds both with room; HTTPS at a DuckDNS name (docs/deploy.md, docs/decisions.md)
 - [ ] Which public data will the AI evaluation use as its test set? (NFR-6) Partly decided 15 November 2026: collaborator matching uses the held-out 20% split of the synthetic sample profiles (relevant = same main research cluster), noting that recall on template text will be higher than on real profiles. Still open for venue top-5
