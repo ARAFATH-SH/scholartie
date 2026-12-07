@@ -749,6 +749,18 @@ func TestServiceStatsRebuildAndBackfill(t *testing.T) {
 		t.Errorf("AI down: stats = %+v, want no model and none current", st)
 	}
 
+	if st.Compiles != nil {
+		t.Errorf("compile tallies without a source: %+v", st.Compiles)
+	}
+	svc.SetCompileTallies(fakeCompiles{tally: domain.CompileTally{Succeeded: 4, Failed: 2, Cancelled: 1}})
+	if st, err := svc.Stats(t.Context()); err != nil || st.Compiles == nil || *st.Compiles != (domain.CompileTally{Succeeded: 4, Failed: 2, Cancelled: 1}) {
+		t.Errorf("compile tallies = %+v, %v", st.Compiles, err)
+	}
+	svc.SetCompileTallies(fakeCompiles{err: errors.New("db down")})
+	if _, err := svc.Stats(t.Context()); err == nil {
+		t.Error("a compile tally error was swallowed")
+	}
+
 	if n, err := svc.Rebuild(t.Context(), "admin-1"); err != nil || n != 1 || store.rebuilds[0] != "admin-1" {
 		t.Errorf("Rebuild = %d, %v; calls %v", n, err, store.rebuilds)
 	}
@@ -787,4 +799,14 @@ func TestWorkerTellsTheWatcher(t *testing.T) {
 	if want := "project:p1,project:p1,profile:u1"; strings.Join(w.told, ",") != want {
 		t.Errorf("told %v, want %s", w.told, want)
 	}
+}
+
+// fakeCompiles is the compile module's count (FR-15.4).
+type fakeCompiles struct {
+	tally domain.CompileTally
+	err   error
+}
+
+func (f fakeCompiles) CompileLast24h(context.Context) (domain.CompileTally, error) {
+	return f.tally, f.err
 }

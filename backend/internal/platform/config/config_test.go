@@ -995,3 +995,30 @@ func TestLoadCompileService(t *testing.T) {
 		})
 	}
 }
+
+// The pool settings (slice 29.4): defaults, values, and refusals that never repeat the value.
+func TestDBPoolSettings(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"DATABASE_URL": testDBURL, "REDIS_URL": testRedisURL}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DBMaxConns != DefaultDBMaxConns || cfg.DBMinConns != DefaultDBMinConns || cfg.DBStatementTimeout != DefaultDBStatementTimeout {
+		t.Errorf("defaults = %d, %d, %s", cfg.DBMaxConns, cfg.DBMinConns, cfg.DBStatementTimeout)
+	}
+	cfg, err = Load(env(map[string]string{"DATABASE_URL": testDBURL, "REDIS_URL": testRedisURL,
+		"DB_MAX_CONNS": "40", "DB_MIN_CONNS": "5", "DB_STATEMENT_TIMEOUT": "20s"}))
+	if err != nil || cfg.DBMaxConns != 40 || cfg.DBMinConns != 5 || cfg.DBStatementTimeout != 20*time.Second {
+		t.Errorf("set = %d, %d, %s, %v", cfg.DBMaxConns, cfg.DBMinConns, cfg.DBStatementTimeout, err)
+	}
+	for _, bad := range []map[string]string{
+		{"DB_MAX_CONNS": "0"}, {"DB_MAX_CONNS": "many"}, {"DB_MAX_CONNS": "1001"},
+		{"DB_MIN_CONNS": "-1"}, {"DB_MAX_CONNS": "4", "DB_MIN_CONNS": "5"},
+		{"DB_STATEMENT_TIMEOUT": "0s"}, {"DB_STATEMENT_TIMEOUT": "soon"},
+	} {
+		v := map[string]string{"DATABASE_URL": testDBURL, "REDIS_URL": testRedisURL}
+		maps.Copy(v, bad)
+		if _, err := Load(env(v)); err == nil || !strings.Contains(err.Error(), "DB_") {
+			t.Errorf("%v: error = %v", bad, err)
+		}
+	}
+}

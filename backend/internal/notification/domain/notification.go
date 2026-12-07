@@ -287,6 +287,9 @@ type Store interface {
 	// MarkAllRead marks every visible unread notification of recipientID read and
 	// returns how many there were.
 	MarkAllRead(ctx context.Context, recipientID string) (int, error)
+	// DeleteOldRead deletes up to limit read notifications created at or before cutoff, oldest
+	// first, and returns how many (retention, decision 2026-11-02).
+	DeleteOldRead(ctx context.Context, cutoff time.Time, limit int) (int, error)
 }
 
 // Errors of the notification module.

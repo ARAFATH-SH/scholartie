@@ -41,8 +41,10 @@ func newRealtime(rdb *goredis.Client, standings *moderationusecase.Standings, cf
 	presence := realtimeredis.NewPresence(rdb)
 	access := &realtimeAccess{standings: standings}
 	hub := realtimeusecase.NewHub(bus, presence, access, cfg, time.Now, logger)
+	events := &realtimeEvents{hub: hub, logger: logger}
+	events.unread = newUnreadCoalescer(unreadWindow, events.sendUnreadNow)
 	return &realtimeParts{
-		hub: hub, access: access, events: &realtimeEvents{hub: hub, logger: logger},
+		hub: hub, access: access, events: events,
 		close: func() {
 			_ = bus.Close()
 			_ = presence.Close()
@@ -96,7 +98,9 @@ type realtimeEvents struct {
 	messaging     *messagingusecase.Service
 	notifications *notificationusecase.Service
 	// sync closes the user's real-time editing connections too (slice 22); nil leaves them.
-	sync   *syncEvents
+	sync *syncEvents
+	// unread coalesces unread.changed per user (unread.go); nil sends at once.
+	unread *unreadCoalescer
 	logger *slog.Logger
 }
 
@@ -324,7 +328,16 @@ func (e *realtimeEvents) conversationChanged(ctx context.Context, conversationID
 	e.sendUnread(ctx, userID)
 }
 
+// sendUnread sends userID's message counts, coalesced per unreadWindow when e.unread is set.
 func (e *realtimeEvents) sendUnread(ctx context.Context, userID string) {
+	if e.unread != nil {
+		e.unread.Notify(ctx, userID)
+		return
+	}
+	e.sendUnreadNow(ctx, userID)
+}
+
+func (e *realtimeEvents) sendUnreadNow(ctx context.Context, userID string) {
 	c, err := e.messaging.UnreadCounts(ctx, userID)
 	if err != nil {
 		e.logger.WarnContext(ctx, "realtime: count unread", slog.Any("error", err))

@@ -63,9 +63,9 @@ its ID was found by name.
 
 | Priority | Done | Partial | Not started | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Must | 109 (one by design) | 4 | 2 (NFR-14, FR-17.8) | 115 |
-| Should | 47 | 1 (NFR-12) | 4 (FR-17.5, 17.6, 17.7, NFR-8.3) | 52 (**29.3:** NFR-8.3 done; NFR-8.4 added, done: 49 of 53) |
-| Could | 3 | 1 (FR-15.4) | 0 | 4 |
+| Must | 109 (one by design) | 4 | 2 (NFR-14, FR-17.8) | 115 (**29.4:** NFR-14 partial: 109 done, 5 partial, 1 not started) |
+| Should | 47 | 1 (NFR-12) | 4 (FR-17.5, 17.6, 17.7, NFR-8.3) | 52 (**29.3:** NFR-8.3 done; NFR-8.4 added, done: 49 of 53. **29.4:** NFR-12 done: 50 of 53; FR-17.5 to 17.7 not started, proposed as slice 30A) |
+| Could | 3 | 1 (FR-15.4) | 0 | 4 (**29.4:** FR-15.4 done in the API: 4 of 4) |
 | **All** | **159** | **6** | **6** | **171** |
 
 **Must items not done**
@@ -73,9 +73,9 @@ its ID was found by name.
 | ID | Status | What is missing |
 | --- | --- | --- |
 | NFR-5 | partial | HTTPS. Hashing is done (Argon2id, SHA-256 of every token). No reverse proxy, TLS or HSTS configuration exists in the repository (hosting is open, SRS 8.2); cookies are `Secure` only when `APP_BASE_URL` is https |
-| NFR-7 | partial | `main` has no branch protection and no ruleset (GitHub API, 6 Dec 2026; the repository is public), so CI does not stop a merge. Firefox is never tested: the browser scripts use Playwright's Chromium only |
-| NFR-13 | partial | Encryption at rest is left to the host and not configured or checked here (no server-side encryption setting on the bucket); the SRS 7 retention of message versions ("purge job: slice 29A") is not built, so old versions are kept for ever |
-| NFR-14 | not started | No backup job, script, restore test or document |
+| NFR-7 | partial | `main` has no branch protection and no ruleset (GitHub API, 6 Dec 2026; the repository is public), so CI does not stop a merge. Firefox is never tested: the browser scripts use Playwright's Chromium only **29.4:** Firefox done: the three browser scripts take `E2E_BROWSER=firefox` and passed in Chrome 154 and Firefox 157; CI job `e2e` runs both nightly and by hand. Branch protection is still the owner's action |
+| NFR-13 | partial | Encryption at rest is left to the host and not configured or checked here (no server-side encryption setting on the bucket); the SRS 7 retention of message versions ("purge job: slice 29A") is not built, so old versions are kept for ever **29.4:** the message-version purge is built (hourly, with deleted messages' attachments and the report rule); encryption at rest still depends on hosting |
+| NFR-14 | not started | No backup job, script, restore test or document **29.4: partial:** `make backup` and `make restore-test` built and run (128 MB, restored in 17 s, every table count matched); daily and monthly scheduling and the off-site copy wait for hosting (`docs/deploy.md`, Backups) |
 | FR-17.1 | partial | The code is ready (`SMTP_TLS`, production refuses `none`, `docs/email-delivery.md`); no provider is chosen (SRS 8.2) and no domain has SPF, DKIM and DMARC |
 | FR-17.8 | not started | Nothing to enforce until FR-17.5 or FR-17.6 exists |
 
@@ -84,11 +84,11 @@ its ID was found by name.
 | ID | Priority | Status | What is missing |
 | --- | --- | --- | --- |
 | NFR-8.3 | Should | not started | 10 requests a minute per address on register, login and reset. **29.3: done** |
-| NFR-12 | Should | partial | Measured with a fake API (`make sync-load`); the real API and PostgreSQL under 40 editors are not |
+| NFR-12 | Should | partial | Measured with a fake API (`make sync-load`); the real API and PostgreSQL under 40 editors are not **29.4: done:** `make sync-load real=1` against the real API, PostgreSQL and sync server: update p95 5 ms, save max 4.28 s, nothing lost (`docs/performance.md`) |
 | FR-17.5 | Should | not started | Google sign-in. **SRS conflict:** SRS 8.1 still lists "Login through Google or ORCID" as out of scope for 1.0, while FR-17.5 and FR-17.6 are Should. Needs a decision before any work. **29.2: conflict settled**: 8.1 no longer lists it (decisions.md 2026-12-06); still not started |
 | FR-17.6 | Should | not started | ORCID sign-in (same conflict) |
 | FR-17.7 | Should | not started | ORCID profile import (needs FR-17.6) |
-| FR-15.4 | Could | partial | `GET /admin/ai/embeddings` shows queued and failed embedding jobs; there are no compile job counts and no "last 24 hours" window |
+| FR-15.4 | Could | partial | `GET /admin/ai/embeddings` shows queued and failed embedding jobs; there are no compile job counts and no "last 24 hours" window **29.4: done (API):** hourly tallies (migration 000051) give `compilesLast24h` and each owner type's `succeededLast24h` and `failedLast24h`; like the rest of AI-1.6 there is no admin page for them |
 
 **Every requirement**
 
@@ -197,7 +197,7 @@ its ID was found by name.
 | FR-15.1 | Must | done | `internal/event/usecase/service.go`, `internal/event/adapter/http/handler.go` | `cmd/api/venues_integration_test.go`, `cmd/api/venues_test.go` | — |
 | FR-15.2 | Must | done | `internal/social/adapter/http/feed.go`, `internal/social/domain/feed.go` | `cmd/api/feed_integration_test.go`, `cmd/api/postfiles_integration_test.go` | — |
 | FR-15.3 | Should | done | `internal/auth/domain/auth.go`, `internal/moderation/adapter/http/handler.go` | `cmd/api/feed_integration_test.go`, `cmd/api/moderation_integration_test.go` | — |
-| FR-15.4 | Could | partial | `internal/embedding` (`getEmbeddingStats`) | `TestAdminEmbeddingsEndToEnd` | `GET /admin/ai/embeddings` shows queued and failed embedding jobs; no compile job counts and no "last 24 hours" window |
+| FR-15.4 | Could | partial | `internal/embedding` (`getEmbeddingStats`) | `TestAdminEmbeddingsEndToEnd` | `GET /admin/ai/embeddings` shows queued and failed embedding jobs; no compile job counts and no "last 24 hours" window **29.4: done (API):** `internal/compile/adapter/postgres/tally_test.go`, `TestClaimFinishReleaseRetry`, `TestAdminEmbeddingsEndToEnd`; no admin page (as AI-1.6) |
 | FR-15.5 | Should | done | `internal/moderation/adapter/http/handler.go`, `internal/moderation/usecase/service.go` | `cmd/api/moderation_integration_test.go`, `internal/notification/adapter/http/handler_test.go` | — |
 | FR-15.6 | Should | done | `internal/moderation/usecase/service.go`, `internal/messaging/domain/messaging.go` | `internal/moderation/usecase/service_test.go`, `cmd/api/moderation_integration_test.go` | — |
 | FR-15.7 | Should | done | `internal/auth/domain/auth.go`, `internal/moderation/usecase/service.go` | `internal/auth/usecase/suspend_test.go`, `cmd/api/moderation_integration_test.go` | — |
@@ -246,13 +246,13 @@ its ID was found by name.
 | AI-8.4 | Must | done | `internal/assistant/domain/assistant.go`, `internal/assistant/usecase/text.go` | `web: workspace-assistant.test.tsx` | Label tested in the client only |
 | AI-8.5 | Should | done | `internal/assistant/usecase/service.go`, `internal/assistant/domain/assistant.go` | `internal/assistant/adapter/postgres/store_test.go`, `web: features/project/workspace/workspace-assistant.test.tsx` | — |
 | AI-8.6 | Should | done | `internal/assistant/domain/assistant.go`, `internal/assistant/adapter/http/handler.go` | `cmd/api/assistant_integration_test.go`, `internal/assistant/adapter/postgres/store_test.go` | — |
-| NFR-1 | Must | done | `internal/recommendation`, `internal/profile/usecase/search.go` | `make eval` (`cmd/recseval`) | Measured one client at a time on the usecase (p95 at most 74 ms); no test with many concurrent users over HTTP |
-| NFR-2 | Must | done | `sync/src/server.ts` | `make sync-load`, `npm run e2e:collab` | Load test runs on one machine with a fake API (no network, no PostgreSQL) |
+| NFR-1 | Must | done | `internal/recommendation`, `internal/profile/usecase/search.go` | `make eval` (`cmd/recseval`) | Measured one client at a time on the usecase (p95 at most 74 ms); no test with many concurrent users over HTTP **29.4:** HTTP load test `make loadtest`: 200 users, p95 at most 67 ms on recommendations and search; NFR-1 held to 4,000 users (`docs/performance.md`) |
+| NFR-2 | Must | done | `sync/src/server.ts` | `make sync-load`, `npm run e2e:collab` | Load test runs on one machine with a fake API (no network, no PostgreSQL) **29.4:** also measured on the real stack (`make sync-load real=1`, p95 5 ms) and in Firefox |
 | NFR-3 | Must | done | `compile/` worker and sandbox | `make bench-compile`, `make eval` | — |
 | NFR-4 | Must | done | `compile/internal/sandbox/sandbox.go`, `Makefile` | `make test-compile-sandbox` (`compile/internal/sandbox/real_test.go`) | — |
 | NFR-5 | Must | partial | `internal/auth/adapter/argon2`, `internal/auth/usecase/token.go` | `argon2/hasher_test.go`, `constraints.sql` | Argon2id and SHA-256 token hashes done; HTTPS is not set up anywhere in the repository (no reverse proxy or TLS config, no HSTS); `Secure` cookies only when `APP_BASE_URL` is https |
 | NFR-6 | Must | done | `cmd/recseval/eval.go`, `Makefile` | `make eval`, `regress_test.go` | A public test set is still open (SRS 8.2); template numbers are optimistic |
-| NFR-7 | Must | partial | `.github/workflows/ci.yml` | CI itself | CI runs on PRs and pushes to main, but `main` has no branch protection or ruleset (GitHub API, 2026-12-06), so a failing change can be merged; Firefox is never tested (Playwright scripts use Chromium only) |
+| NFR-7 | Must | partial | `.github/workflows/ci.yml` | CI itself | CI runs on PRs and pushes to main, but `main` has no branch protection or ruleset (GitHub API, 2026-12-06), so a failing change can be merged; Firefox is never tested (Playwright scripts use Chromium only) **29.4:** Firefox tested (`E2E_BROWSER=firefox`, CI job `e2e` nightly); branch protection still open |
 | NFR-8.1 | Must | done | sqlc queries, `internal/api/gen/decode.go`, usecase validation | `TestEveryJSONBodyGetsFieldErrors`, sqlc only | No size cap on JSON bodies of routes outside `bodyLimits` (`cmd/api/handlers.go`). **29.3:** 1 MiB default, `TestDefaultBodyLimit` |
 | NFR-8.2 | Must | done | `web: features/feed/post-text.tsx`, React text rendering only | `post-text` tests, `feed_test.go` | — |
 | NFR-8.3 | Should | not started | — | — | No per-address limit on register, login or reset; only the per-account lockout (FR-2.7). **29.3: done:** `cmd/api/addresslimit.go`, `httpx.ClientAddress`; `TestAddressLimitOnAuthRoutes`, `TestAddressLimitBehindProxy`, `TestAddressLimitWithRedis`, `TestClientAddress` |
@@ -263,9 +263,9 @@ its ID was found by name.
 | NFR-10.2 | Must | done | `internal/assistant/domain/assistant.go`, `internal/assistant/usecase/service.go` | `cmd/api/assistant_integration_test.go`, `cmd/api/compile_integration_test.go` | — |
 | NFR-11.1 | Must | done | `backend/db/migrations`, CI stack job | CI: up, down, empty check, up | — |
 | NFR-11.2 | Should | done | `backend/cmd/coverreport`, `make cover`, `make cover-integration` (29.2) | This audit; CI (29.2) | 88.6% with integration tests, 76.5% unit tests alone; not measured or enforced in CI. **29.2:** 90.3% and 88.3%; the backend and stack jobs fail under 70% |
-| NFR-12 | Should | partial | `sync/src/server.ts`, `sync/scripts/load.ts` | `make sync-load` | `make sync-load` (10 files x 4 editors) uses a fake API; the real API and PostgreSQL under that load are not measured |
-| NFR-13 | Must | partial | `internal/messaging/adapter/postgres/queries.sql`, `internal/messaging/usecase/attachments.go` | `internal/messaging/usecase/attachments_test.go`, `cmd/api/attachments_integration_test.go` | Membership checks, presigned URLs and audited admin reads done; encryption at rest depends on hosting (not configured or verified); message-version purge of SRS 7 (slice 29A) not built |
-| NFR-14 | Must | not started | — | — | No backup or restore-test job, script or doc |
+| NFR-12 | Should | partial | `sync/src/server.ts`, `sync/scripts/load.ts` | `make sync-load` | `make sync-load` (10 files x 4 editors) uses a fake API; the real API and PostgreSQL under that load are not measured **29.4: done:** `make sync-load real=1` (real API, tickets, membership, PostgreSQL): update p95 5 ms, save max 4.28 s, nothing lost |
+| NFR-13 | Must | partial | `internal/messaging/adapter/postgres/queries.sql`, `internal/messaging/usecase/attachments.go` | `internal/messaging/usecase/attachments_test.go`, `cmd/api/attachments_integration_test.go` | Membership checks, presigned URLs and audited admin reads done; encryption at rest depends on hosting (not configured or verified); message-version purge of SRS 7 (slice 29A) not built **29.4:** message-version purge built (`RunHistoryPurge`, `internal/messaging/adapter/postgres/retention_test.go`); encryption at rest still open |
+| NFR-14 | Must | not started | — | — | No backup or restore-test job, script or doc **29.4: partial:** `scripts/backup.sh`, `scripts/restore-test.sh` (`make backup`, `make restore-test`); scheduling waits for hosting |
 
 **Notes left in the code**
 
@@ -489,6 +489,8 @@ torch checked as its PyPI release.
 
 **What is missing**
 
+**29.4:** the first five items below are closed: `make loadtest` (HTTP, up to 4,000 users), the pool settings, the AI service under concurrency (it is the first limit, at about 2,000 users with 30% new queries), NFR-12 on the real stack and the `unread.changed` debounce. Results in `docs/performance.md`. Concurrent compiles are still not measured.
+
 - **An API load test with many users.** Nothing measures the HTTP API with concurrent signed-in
   users: the feed, search, recommendations, notifications polling (every 60 s per tab, FR-9.4),
   conversations, through the Next.js rewrite. NFR-1 says "with 10,000 profiles", not under
@@ -514,7 +516,7 @@ torch checked as its PyPI release.
 | **Email provider** (FR-17.1, SRS 8.2) | 2026-11-12 | Open; the switch is configuration only |
 | **NFR-6 test set** (SRS 8.2) | 2026-12-03 | Partly answered: template split for regression, a human-judged sheet for real text. The sheet has 250 rows no person has judged; the AI judge filled all 30 lists, so no kappa exists yet |
 | **Bangla in compiles** (FR-13.1) | 2026-11-23 | pdfLaTeX cannot typeset Bengali; the engine column exists, XeLaTeX with fonts is the noted path; not decided |
-| **Retention jobs ("29A")** | 2026-11-02, -08, -09 | Message-version purge (SRS 7, NFR-13), deleted messages' attachments, notifications over 90 days, `unread.changed` debouncing: none built |
+| **Retention jobs ("29A")** | 2026-11-02, -08, -09 | Message-version purge (SRS 7, NFR-13), deleted messages' attachments, notifications over 90 days, `unread.changed` debouncing: none built. **29.4: all built** |
 | **`\v` trim bug** | 2026-11-08 | Still present (Summary). **29.2: fixed** (migration 000049) |
 | **Orphan objects** | 2026-10-21 | A crash between storing an object and committing its row leaves an object no row points at (known gap) |
 | **Venue link checker guard** | this audit | Narrower than `safehttp` (section 3, row 12) |
@@ -617,21 +619,31 @@ Items marked **(ask)** need a decision or a new dependency first, as AGENTS.md r
    new dependency) that signs in N sample accounts and runs a mix of feed, search,
    recommendations, notification polling and messaging for a set time, printing p50, p95 and
    errors per route; `make load-api users=100 seconds=60`. Results into `docs/evaluation.md`.
+   **Status: done (29.4):** k6 in Docker (asked; pinned by digest) instead of a Go command, `make loadtest`, results in `docs/performance.md` rather than `docs/evaluation.md`. 200 users: 0 errors, NFR-1 p95 at most 67 ms; no error up to 4,000 users; semantic search falls back to keywords from about 2,000 (the AI service on the CPU).
 2. **Tune and record the PostgreSQL pool** from that run (`pool_max_conns`), with the numbers.
+   **Status: done (29.4):** `DB_MAX_CONNS` 20, `DB_MIN_CONNS` 2, `DB_STATEMENT_TIMEOUT` 30 s, from runs at 8, 20 and 40; two query fixes (post search, project title index 000052); no N+1 found.
 3. **NFR-12 on the real stack:** a `make sync-load` option that stores through the real API's
    internal listener and PostgreSQL instead of the fake.
+   **Status: done (29.4):** `make sync-load real=1` (sample accounts, real projects, invitations and tickets): update p95 5 ms, save max 4.28 s, nothing lost.
 4. **Message-version purge (SRS 7, NFR-13):** the job of migration 000020's comment, including
    deleted messages' attachments and the 30 days after a report is resolved.
+   **Status: done (29.4):** `RunHistoryPurge`, hourly, in the API; integration tests for each report case.
 5. **Notification retention:** delete read notifications older than 90 days (decision
    2026-11-02).
+   **Status: done (29.4):** `RunRetention`, hourly, batches of 500; migration 000050 adds its index.
 6. **Debounce `unread.changed`** for group messages (decision 2026-11-09).
+   **Status: done (29.4):** 250 ms per user in the API process (`cmd/api/unread.go`, `docs/realtime.md`).
 7. **Backups (NFR-14, ask: hosting):** `make backup` (`pg_dump` and a bucket mirror) and
    `make restore-test` into a scratch database with row-count checks, plus a page in
    `docs/deploy.md`. Scheduling waits for hosting.
+   **Status: partial (29.4):** both commands built and run (backup 15 s, restore 17 s, counts matched); scheduling and the off-site copy wait for hosting.
 8. **FR-15.4 (Could):** compile job counts for the last 24 hours beside the embedding counts.
+   **Status: done in the API (29.4):** hourly tallies (migration 000051); no admin page, as for the rest of AI-1.6.
 9. **Firefox (NFR-7):** run `npm run e2e:collab` and the figure upload with Playwright's Firefox.
+   **Status: done (29.4):** `e2e:collab`, `e2e:figures` and `e2e:csp` passed in Chrome 154 and Firefox 157; CI job `e2e`, nightly and by hand, about 30 runner-minutes a night.
 10. **FR-17.5 to FR-17.8 (ask):** first settle the SRS conflict with section 8.1; no work until
     then. **29.2:** conflict settled (8.1 changed); the items themselves are not started.
+    **Status: not started (29.4):** proposed as slice 30A, Google and ORCID sign-in (FR-17.5 to 17.8 together), too big to half-build here.
 
 Not on the list, because they need decisions this chunk cannot make: the language model
 provider, the email provider and hosting (SRS 8.2), the Bangla search fix (its first step is a

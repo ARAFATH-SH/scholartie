@@ -324,6 +324,43 @@ func (q *Queries) DeleteExpiredAttachments(ctx context.Context, maxRows int32) (
 	return result.RowsAffected(), nil
 }
 
+const deleteExpiredVersions = `-- name: DeleteExpiredVersions :execrows
+
+DELETE FROM message_versions
+WHERE id IN (
+    SELECT v.id FROM message_versions v
+    WHERE v.shown_until <= $1::timestamptz
+      AND NOT EXISTS (
+          SELECT 1 FROM message_reports r
+          WHERE r.conversation_id = v.conversation_id
+            AND r.created_at >= v.shown_from
+            AND (r.resolved_at IS NULL OR r.resolved_at > $1::timestamptz))
+    ORDER BY v.shown_until
+    LIMIT $2
+    FOR UPDATE OF v SKIP LOCKED
+)
+`
+
+type DeleteExpiredVersionsParams struct {
+	Cutoff  pgtype.Timestamptz
+	MaxRows int32
+}
+
+// ---------------------------------------------------------------------------
+// Retention of replaced texts and deleted messages' attachments (SRS 7, NFR-13; slice 29,
+// chunk 29.4). docs/decisions.md, 2026-11-08 and 2026-11-09.
+// ---------------------------------------------------------------------------
+// Versions replaced at or before @cutoff (30 days ago), unless a report of their conversation
+// was made at or after the version was first shown and is still open or was resolved after
+// @cutoff. The whole conversation counts, as the report detail shows all of it.
+func (q *Queries) DeleteExpiredVersions(ctx context.Context, arg DeleteExpiredVersionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredVersions, arg.Cutoff, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteMessage = `-- name: DeleteMessage :one
 WITH old AS (
     SELECT m.id, m.conversation_id, m.body, COALESCE(m.edited_at, m.created_at) AS shown_from,
@@ -361,6 +398,39 @@ func (q *Queries) DeleteMessage(ctx context.Context, id pgtype.UUID) (Message, e
 		&i.HasAttachments,
 	)
 	return i, err
+}
+
+const deleteRetiredAttachments = `-- name: DeleteRetiredAttachments :execrows
+DELETE FROM message_attachments
+WHERE file_id IN (
+    SELECT a.file_id FROM message_attachments a
+    JOIN messages m ON m.conversation_id = a.conversation_id AND m.id = a.message_id
+    WHERE m.deleted_at <= $1::timestamptz
+      AND NOT EXISTS (
+          SELECT 1 FROM message_reports r
+          WHERE r.conversation_id = a.conversation_id
+            AND r.created_at >= m.created_at
+            AND (r.resolved_at IS NULL OR r.resolved_at > $1::timestamptz))
+    ORDER BY m.deleted_at
+    LIMIT $2
+    FOR UPDATE OF a SKIP LOCKED
+)
+`
+
+type DeleteRetiredAttachmentsParams struct {
+	Cutoff  pgtype.Timestamptz
+	MaxRows int32
+}
+
+// Attachments of messages deleted at or before @cutoff, under the rule of their text: kept while
+// a report of the conversation made at or after the message was sent is open or was resolved
+// after @cutoff. The trigger of 000024 deletes the stored file, whose trigger queues the object.
+func (q *Queries) DeleteRetiredAttachments(ctx context.Context, arg DeleteRetiredAttachmentsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRetiredAttachments, arg.Cutoff, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const digestConversations = `-- name: DigestConversations :many

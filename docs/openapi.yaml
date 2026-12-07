@@ -598,7 +598,9 @@ paths:
         the model the AI service has loaded, as `name@revision`, or null when the service does
         not answer within 2 seconds. For each owner type: the stored embeddings, how many of
         them the current model made, the jobs waiting in the queue and the jobs that failed 5
-        times. Nothing here names a user.
+        times, and how many jobs succeeded and gave up in the last 24 hours. `compilesLast24h`
+        counts the compile jobs that ended in the last 24 hours (FR-15.4). The 24 hours are
+        whole hours: the current hour and the 23 before it. Nothing here names a user.
       tags: [admin]
       responses:
         "200":
@@ -9351,7 +9353,7 @@ components:
 
     EmbeddingStats:
       type: object
-      required: [model, ownerTypes]
+      required: [model, ownerTypes, compilesLast24h]
       properties:
         model:
           type: string
@@ -9362,10 +9364,26 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/EmbeddingOwnerStats"
+        compilesLast24h:
+          $ref: "#/components/schemas/CompileTally"
+
+    CompileTally:
+      type: object
+      description: Compile jobs that ended in the last 24 hours (FR-15.4).
+      required: [succeeded, failed, cancelled]
+      properties:
+        succeeded:
+          type: integer
+        failed:
+          type: integer
+          description: Failed, timed out, or lost with their worker.
+        cancelled:
+          type: integer
+          description: Waited in the queue too long and never ran.
 
     EmbeddingOwnerStats:
       type: object
-      required: [ownerType, total, currentModel, queued, failed]
+      required: [ownerType, total, currentModel, queued, failed, succeededLast24h, failedLast24h]
       properties:
         ownerType:
           type: string
@@ -9383,6 +9401,12 @@ components:
         failed:
           type: integer
           description: Owners whose text failed 5 times; they wait for their next change or a rebuild.
+        succeededLast24h:
+          type: integer
+          description: Jobs that finished in the last 24 hours (FR-15.4).
+        failedLast24h:
+          type: integer
+          description: Jobs that gave up after their last attempt in the last 24 hours (FR-15.4).
 
     EmbeddingRebuild:
       type: object

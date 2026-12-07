@@ -84,6 +84,10 @@ const uploadSweepInterval = 10 * time.Minute
 // attachmentPurgeInterval is how often attachments not sent within a day are deleted (FR-16.7).
 const attachmentPurgeInterval = 10 * time.Minute
 
+// retentionInterval is how often message history past its retention (SRS 7) and old read
+// notifications (decision 2026-11-02) are deleted (slice 29.4).
+const retentionInterval = time.Hour
+
 // unverifiedPurgeInterval is how often accounts still unverified after
 // UNVERIFIED_ACCOUNT_DAYS are deleted (FR-17.4).
 const unverifiedPurgeInterval = time.Hour
@@ -146,7 +150,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 
 	// No client connects until first used, so the server starts while the database,
 	// Redis or storage is down; the health check reports it.
-	pool, err := postgres.NewPool(ctx, cfg.DatabaseURL)
+	pool, err := postgres.NewPoolWith(ctx, cfg.DatabaseURL, poolSettings(cfg))
 	if err != nil {
 		return err
 	}
@@ -224,6 +228,8 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	fileChecks := mediausecase.NewAttachments(images, imaging.Codec{})
 	messaging.UseFiles(messagingusecase.FileDeps{Intake: fileIntake{media: fileChecks}, Objects: files})
 	go messaging.RunAttachmentPurge(ctx, attachmentPurgeInterval)
+	go messaging.RunHistoryPurge(ctx, retentionInterval)
+	go notifications.RunRetention(ctx, retentionInterval, time.Now, logger)
 
 	lookups := profileredis.New(rdb)
 	defer func() { _ = lookups.Close() }()
@@ -323,6 +329,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer) erro
 	go embedWorker.Run(ctx)
 	// Compile (slice 23): jobs queue here; the compile worker runs them (docs/compile.md).
 	compiles, compileKeys := newCompile(pool, rdb, cfg, projects, files, realtime.events, logger)
+	embeddings.SetCompileTallies(compileTallies{compiles: compiles})
 	defer func() { _ = compileKeys.Close() }()
 	go compiles.RunSweep(ctx, compileSweepInterval)
 	// The writing assistant (slice 26): off, answering assistant_unavailable, until
@@ -438,7 +445,7 @@ func runPurgeOnce(ctx context.Context, getenv func(string) string, logOut io.Wri
 	}
 	logger := logging.New(logOut, cfg.LogLevel)
 	warnIgnoredSettings(cfg, logger)
-	pool, err := postgres.NewPool(ctx, cfg.DatabaseURL)
+	pool, err := postgres.NewPoolWith(ctx, cfg.DatabaseURL, poolSettings(cfg))
 	if err != nil {
 		return err
 	}
@@ -460,4 +467,14 @@ func runPurgeOnce(ctx context.Context, getenv func(string) string, logOut io.Wri
 	logger.Info("purge of unverified accounts finished", slog.Int("deleted", n),
 		slog.Int("unverified_account_days", cfg.UnverifiedAccountDays), slog.Any("kept_test_domains", cfg.TestEmailDomains))
 	return nil
+}
+
+// poolSettings is the API server's pool from DB_MAX_CONNS, DB_MIN_CONNS and
+// DB_STATEMENT_TIMEOUT (docs/performance.md).
+func poolSettings(cfg config.Config) postgres.PoolSettings {
+	return postgres.PoolSettings{
+		MaxConns:         int32(min(cfg.DBMaxConns, 1000)), //nolint:gosec // bounded by the config check
+		MinConns:         int32(min(cfg.DBMinConns, 1000)), //nolint:gosec // bounded by the config check
+		StatementTimeout: cfg.DBStatementTimeout,
+	}
 }

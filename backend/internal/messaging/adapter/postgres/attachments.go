@@ -193,3 +193,26 @@ func (s *Store) DeleteExpiredAttachments(ctx context.Context, limit int) (int, e
 func attachment(id pgtype.UUID, name string, size int64, contentType, status string) domain.Attachment {
 	return domain.Attachment{ID: id.String(), Name: name, Size: size, ContentType: contentType, Status: domain.AttachmentStatus(status)}
 }
+
+// DeleteExpiredVersions deletes one batch of replaced texts past their retention.
+func (s *Store) DeleteExpiredVersions(ctx context.Context, cutoff time.Time, limit int) (int, error) {
+	n, err := s.q(ctx).DeleteExpiredVersions(ctx, sqlcgen.DeleteExpiredVersionsParams{
+		Cutoff: timestamptz(cutoff), MaxRows: int32(min(max(limit, 1), 1000)), //nolint:gosec // bounded
+	})
+	if err != nil {
+		return 0, fmt.Errorf("delete expired message versions: %w", err)
+	}
+	return int(n), nil
+}
+
+// DeleteRetiredAttachments deletes one batch of deleted messages' attachments past their
+// retention.
+func (s *Store) DeleteRetiredAttachments(ctx context.Context, cutoff time.Time, limit int) (int, error) {
+	n, err := s.q(ctx).DeleteRetiredAttachments(ctx, sqlcgen.DeleteRetiredAttachmentsParams{
+		Cutoff: timestamptz(cutoff), MaxRows: int32(min(max(limit, 1), 1000)), //nolint:gosec // bounded
+	})
+	if err != nil {
+		return 0, fmt.Errorf("delete retired attachments: %w", err)
+	}
+	return int(n), nil
+}

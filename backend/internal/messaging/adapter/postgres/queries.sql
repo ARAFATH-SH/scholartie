@@ -822,3 +822,45 @@ WITH state AS (
 )
 INSERT INTO message_digests (user_id, sent_at, covered_until, unread_count, conversation_count, request_count)
 VALUES (@user_id, @sent_at, @covered_until, @unread_count, @conversation_count, @request_count);
+
+-- ---------------------------------------------------------------------------
+-- Retention of replaced texts and deleted messages' attachments (SRS 7, NFR-13; slice 29,
+-- chunk 29.4). docs/decisions.md, 2026-11-08 and 2026-11-09.
+-- ---------------------------------------------------------------------------
+
+-- name: DeleteExpiredVersions :execrows
+-- Versions replaced at or before @cutoff (30 days ago), unless a report of their conversation
+-- was made at or after the version was first shown and is still open or was resolved after
+-- @cutoff. The whole conversation counts, as the report detail shows all of it.
+DELETE FROM message_versions
+WHERE id IN (
+    SELECT v.id FROM message_versions v
+    WHERE v.shown_until <= @cutoff::timestamptz
+      AND NOT EXISTS (
+          SELECT 1 FROM message_reports r
+          WHERE r.conversation_id = v.conversation_id
+            AND r.created_at >= v.shown_from
+            AND (r.resolved_at IS NULL OR r.resolved_at > @cutoff::timestamptz))
+    ORDER BY v.shown_until
+    LIMIT @max_rows
+    FOR UPDATE OF v SKIP LOCKED
+);
+
+-- name: DeleteRetiredAttachments :execrows
+-- Attachments of messages deleted at or before @cutoff, under the rule of their text: kept while
+-- a report of the conversation made at or after the message was sent is open or was resolved
+-- after @cutoff. The trigger of 000024 deletes the stored file, whose trigger queues the object.
+DELETE FROM message_attachments
+WHERE file_id IN (
+    SELECT a.file_id FROM message_attachments a
+    JOIN messages m ON m.conversation_id = a.conversation_id AND m.id = a.message_id
+    WHERE m.deleted_at <= @cutoff::timestamptz
+      AND NOT EXISTS (
+          SELECT 1 FROM message_reports r
+          WHERE r.conversation_id = a.conversation_id
+            AND r.created_at >= m.created_at
+            AND (r.resolved_at IS NULL OR r.resolved_at > @cutoff::timestamptz))
+    ORDER BY m.deleted_at
+    LIMIT @max_rows
+    FOR UPDATE OF a SKIP LOCKED
+);

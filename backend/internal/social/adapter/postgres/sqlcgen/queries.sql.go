@@ -2320,43 +2320,48 @@ func (q *Queries) SearchPostIDs(ctx context.Context, arg SearchPostIDsParams) ([
 }
 
 const semanticPostIDs = `-- name: SemanticPostIDs :many
-WITH cand AS MATERIALIZED (
-    SELECT e.post_id, (e.embedding <=> CAST($1::text AS vector))::float8 AS distance
-    FROM post_embeddings e
-    JOIN posts p ON p.id = e.post_id
-    JOIN users a ON a.id = p.author_id
-    WHERE e.model = $2::text
+WITH authors AS (
+    SELECT $2::uuid AS id
+    UNION
+    SELECT CASE WHEN c.requester_id = $2::uuid THEN c.receiver_id ELSE c.requester_id END
+    FROM connections c
+    WHERE c.status = 'accepted' AND (c.requester_id = $2::uuid OR c.receiver_id = $2::uuid)
+), visible AS MATERIALIZED (
+    SELECT e.post_id, (e.embedding <=> CAST($3::text AS vector))::float8 AS distance
+    FROM authors au
+    JOIN users a ON a.id = au.id
+    JOIN posts p ON p.author_id = au.id
+    JOIN post_embeddings e ON e.post_id = p.id
+    WHERE e.model = $4::text
       AND p.deleted_at IS NULL AND p.removed_at IS NULL
       AND a.email_verified_at IS NOT NULL AND (a.suspended_at IS NULL OR a.suspended_until <= now())
-      AND (p.author_id = $3::uuid
-           OR EXISTS (SELECT 1 FROM connections c WHERE c.status = 'accepted'
-                      AND ((c.requester_id = p.author_id AND c.receiver_id = $3::uuid)
-                           OR (c.requester_id = $3::uuid AND c.receiver_id = p.author_id))))
       AND NOT EXISTS (SELECT 1 FROM blocks b
-                      WHERE (b.blocker_id = p.author_id AND b.blocked_id = $3::uuid)
-                         OR (b.blocker_id = $3::uuid AND b.blocked_id = p.author_id))
-    ORDER BY e.embedding <=> CAST($1::text AS vector)
-    LIMIT $4
+                      WHERE (b.blocker_id = p.author_id AND b.blocked_id = $2::uuid)
+                         OR (b.blocker_id = $2::uuid AND b.blocked_id = p.author_id))
 )
-SELECT post_id FROM cand ORDER BY distance, post_id
+SELECT post_id FROM visible ORDER BY distance, post_id LIMIT $1
 `
 
 type SemanticPostIDsParams struct {
+	Lim       int32
+	ViewerID  pgtype.UUID
 	Embedding string
 	Model     string
-	ViewerID  pgtype.UUID
-	Lim       int32
 }
 
 // The lim visible posts whose embedding is closest in cosine distance to the query vector,
-// among embeddings of the query's model, through post_embeddings_hnsw_idx (AI-5.3). Only the
-// distance orders them, then the ID.
+// among embeddings of the query's model (AI-5.3). Only the distance orders them, then the ID.
+// A viewer sees only their own and their connections' posts, a small share of all posts, so
+// the visible posts are found first (posts_author_idx) and every one is ranked exactly. The
+// nearest-neighbour index would rank the whole site's posts and drop nearly all of them: with
+// iterative scan it walked most of the index per search (111 ms mean under make loadtest,
+// 2026-12-07), and without it a search found nothing. docs/performance.md.
 func (q *Queries) SemanticPostIDs(ctx context.Context, arg SemanticPostIDsParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, semanticPostIDs,
+		arg.Lim,
+		arg.ViewerID,
 		arg.Embedding,
 		arg.Model,
-		arg.ViewerID,
-		arg.Lim,
 	)
 	if err != nil {
 		return nil, err
@@ -2374,26 +2379,6 @@ func (q *Queries) SemanticPostIDs(ctx context.Context, arg SemanticPostIDsParams
 		return nil, err
 	}
 	return items, nil
-}
-
-const setPostHNSWEfSearch = `-- name: SetPostHNSWEfSearch :exec
-SELECT set_config('hnsw.ef_search', $1::text, true)
-`
-
-func (q *Queries) SetPostHNSWEfSearch(ctx context.Context, efSearch string) error {
-	_, err := q.db.Exec(ctx, setPostHNSWEfSearch, efSearch)
-	return err
-}
-
-const setPostHNSWIterativeScan = `-- name: SetPostHNSWIterativeScan :exec
-SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true)
-`
-
-// Lets the nearest-neighbour index keep scanning when the visibility rule filters out most
-// candidates. Local to the transaction.
-func (q *Queries) SetPostHNSWIterativeScan(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, setPostHNSWIterativeScan)
-	return err
 }
 
 const setWordSimilarityThreshold = `-- name: SetWordSimilarityThreshold :exec

@@ -684,3 +684,97 @@ jobs:
       - name: Stop services
         if: always()
         run: docker compose down
+
+  # NFR-7 (slice 29.4): the browser end-to-end scripts in current Chrome and Firefox against the
+  # real API, sync server and a production build of the web client. Nightly and by hand only:
+  # about 15 minutes a browser, and not a required check. No compile worker runs, so e2e:csp
+  # skips its PDF step and says so; no clamd runs, so figure scans stay pending (the upload
+  # itself is checked).
+  e2e:
+    name: E2E (${{ matrix.browser }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create .env from .env.example
+        run: cp .env.example .env
+
+      - name: Start PostgreSQL, Redis, Mailpit and MinIO
+        run: make up CLAMAV=0 AI=0
+
+      - name: Install golang-migrate
+        env:
+          MIGRATE_VERSION: v4.18.3
+          MIGRATE_SHA256: 60c59c0cac50e99172d95135b2f421863c4b2f4a67709e66daae024d652fa1b5
+        run: |
+          curl -fsSL -o /tmp/migrate.tar.gz \
+            "https://github.com/golang-migrate/migrate/releases/download/${MIGRATE_VERSION}/migrate.linux-amd64.tar.gz"
+          echo "${MIGRATE_SHA256}  /tmp/migrate.tar.gz" | sha256sum --check
+          sudo tar -xzf /tmp/migrate.tar.gz -C /usr/local/bin migrate
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            sync/package-lock.json
+
+      - name: Migrate and create the dev accounts
+        run: make migrate && make seed-dev
+
+      - name: Start the API and the sync server
+        run: |
+          (make api > api.log 2>&1 &)
+          (cd sync && npm ci) && (make sync > sync.log 2>&1 &)
+          for i in $(seq 120); do curl -sf http://localhost:8080/api/v1/health >/dev/null && break; sleep 1; done
+          curl -sS http://localhost:8080/api/v1/health
+
+      - name: Build and start the web client
+        working-directory: frontend
+        run: |
+          npm ci
+          set -a; source ../.env; set +a
+          npm run build
+          (npm start > ../web.log 2>&1 &)
+          for i in $(seq 60); do curl -sf http://localhost:3000/ >/dev/null && break; sleep 1; done
+
+      - name: Install Playwright's Firefox
+        if: matrix.browser == 'firefox'
+        working-directory: frontend
+        run: npx playwright-core install --with-deps firefox
+
+      - name: Real-time editing (e2e:collab)
+        working-directory: frontend
+        env:
+          E2E_BROWSER: ${{ matrix.browser }}
+        run: npm run e2e:collab
+
+      # e2e:collab signs in five times; NFR-8.3 allows 10 sign-ins a minute per address.
+      - name: Wait for the sign-in window
+        run: sleep 60
+
+      - name: Content-Security-Policy tour (e2e:csp)
+        working-directory: frontend
+        env:
+          E2E_BROWSER: ${{ matrix.browser }}
+        run: npm run e2e:csp
+
+      - name: Show server logs
+        if: failure()
+        run: tail -n 200 api.log sync.log web.log
+
+      - name: Stop services
+        if: always()
+        run: docker compose down

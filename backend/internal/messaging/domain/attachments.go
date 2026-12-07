@@ -135,6 +135,14 @@ type AttachmentStore interface {
 	// DeleteExpiredAttachments deletes up to limit unused attachments past their expiry, with
 	// their stored files, and returns how many.
 	DeleteExpiredAttachments(ctx context.Context, limit int) (int, error)
+	// DeleteExpiredVersions deletes up to limit message versions replaced at or before cutoff
+	// whose conversation has no report made at or after they were shown that is open or was
+	// resolved after cutoff (SRS 7, retention), and returns how many.
+	DeleteExpiredVersions(ctx context.Context, cutoff time.Time, limit int) (int, error)
+	// DeleteRetiredAttachments deletes up to limit attachments of messages deleted at or before
+	// cutoff, under the rule of DeleteExpiredVersions, with their stored files, and returns how
+	// many.
+	DeleteRetiredAttachments(ctx context.Context, cutoff time.Time, limit int) (int, error)
 }
 
 // Errors of attachments.

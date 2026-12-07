@@ -328,7 +328,9 @@ export interface paths {
          *     the model the AI service has loaded, as `name@revision`, or null when the service does
          *     not answer within 2 seconds. For each owner type: the stored embeddings, how many of
          *     them the current model made, the jobs waiting in the queue and the jobs that failed 5
-         *     times. Nothing here names a user.
+         *     times, and how many jobs succeeded and gave up in the last 24 hours. `compilesLast24h`
+         *     counts the compile jobs that ended in the last 24 hours (FR-15.4). The 24 hours are
+         *     whole hours: the current hour and the 23 before it. Nothing here names a user.
          */
         get: operations["getEmbeddingStats"];
         put?: never;
@@ -5302,6 +5304,15 @@ export interface components {
              */
             model: string | null;
             ownerTypes: components["schemas"]["EmbeddingOwnerStats"][];
+            compilesLast24h: components["schemas"]["CompileTally"];
+        };
+        /** @description Compile jobs that ended in the last 24 hours (FR-15.4). */
+        CompileTally: {
+            succeeded: number;
+            /** @description Failed, timed out, or lost with their worker. */
+            failed: number;
+            /** @description Waited in the queue too long and never ran. */
+            cancelled: number;
         };
         EmbeddingOwnerStats: {
             /**
@@ -5317,6 +5328,10 @@ export interface components {
             queued: number;
             /** @description Owners whose text failed 5 times; they wait for their next change or a rebuild. */
             failed: number;
+            /** @description Jobs that finished in the last 24 hours (FR-15.4). */
+            succeededLast24h: number;
+            /** @description Jobs that gave up after their last attempt in the last 24 hours (FR-15.4). */
+            failedLast24h: number;
         };
         EmbeddingRebuild: {
             /** @description How many owners were queued. */

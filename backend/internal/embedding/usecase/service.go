@@ -17,7 +17,14 @@ const modelTimeout = 2 * time.Second
 type Service struct {
 	store    domain.Store
 	embedder domain.Embedder
+	compiles domain.CompileTallies // nil leaves Stats.Compiles nil
 	logger   *slog.Logger
+}
+
+// SetCompileTallies gives Stats the compile module's counts (FR-15.4). cmd/api calls it once,
+// before serving, because the compile module is built after this one.
+func (s *Service) SetCompileTallies(c domain.CompileTallies) {
+	s.compiles = c
 }
 
 // New returns a Service.
@@ -30,6 +37,8 @@ func New(store domain.Store, embedder domain.Embedder, logger *slog.Logger) *Ser
 type Stats struct {
 	Model  string
 	Owners []domain.OwnerStats
+	// Compiles counts the compiles of the last 24 hours (FR-15.4); nil when not wired.
+	Compiles *domain.CompileTally
 }
 
 // Stats returns the current model and the counts of each owner type.
@@ -44,7 +53,15 @@ func (s *Service) Stats(ctx context.Context) (Stats, error) {
 	if err != nil {
 		return Stats{}, err
 	}
-	return Stats{Model: model, Owners: owners}, nil
+	st := Stats{Model: model, Owners: owners}
+	if s.compiles != nil {
+		c, err := s.compiles.CompileLast24h(ctx)
+		if err != nil {
+			return Stats{}, err
+		}
+		st.Compiles = &c
+	}
+	return st, nil
 }
 
 // Rebuild queues every eligible owner to be embedded again, at low priority, and records

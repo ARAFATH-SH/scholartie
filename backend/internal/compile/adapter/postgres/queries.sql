@@ -162,3 +162,11 @@ SET pdf_file_id = NULL, log = NULL
 FROM target
 WHERE j.id = target.id
 RETURNING j.id, j.project_id, j.finished_at, target.has_pdf::boolean AS has_pdf, target.has_log::boolean AS has_log;
+
+-- name: CompileJobTallies :one
+-- The last 24 hours' finished compiles (FR-15.4), by whole hours; the compile_jobs_tally
+-- trigger fills the table.
+SELECT coalesce(sum(succeeded), 0)::bigint AS succeeded, coalesce(sum(failed), 0)::bigint AS failed,
+       coalesce(sum(cancelled), 0)::bigint AS cancelled
+FROM compile_job_tallies
+WHERE hour > now() - interval '24 hours';

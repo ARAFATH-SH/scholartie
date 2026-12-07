@@ -161,6 +161,27 @@ the pages) and `STORAGE_ORIGIN`, the scheme, host and port of the presigned stor
 API's `S3_ENDPOINT`), which the pages' Content-Security-Policy allows for images and uploads.
 Without it the policy allows only `http://127.0.0.1:9000` and figures and photos do not load.
 
+## Backups (NFR-14, slice 29.4)
+
+`make backup` writes `backups/<UTC time>/` (git-ignored): `db.dump` (`pg_dump -Fc`, taken in
+an exported snapshot), `bucket/` (a mirror of `S3_BUCKET`, with the `mc` client of the pinned
+MinIO image) and `manifest.txt` (the migration version and every table's exact row count, read
+in the same snapshot, and the number of objects). `make restore-test` restores the newest
+backup (or `dir=backups/<time>`) into a scratch database, `researchsphere_restore_test`,
+compares the version and every count with the manifest, and drops it, also after a failure. Both
+refuse `APP_ENV=production`.
+
+What is not done yet, because it depends on the hosting decision (SRS 8.2), so NFR-14 stays
+partial:
+
+- **Schedule:** daily backups kept 7 days and monthly ones kept 12 months need a scheduler on
+  the host (a systemd timer or cron running `make backup`, then a copy off the machine and a
+  pruning step), or the managed database's own backups and the bucket's versioning.
+- **Off-site copy:** a backup on the same disk is not a backup; copy each folder to storage
+  in another place (another bucket or provider) and encrypt it there.
+- **Restore drill:** run `make restore-test` against a recent copy at least monthly and after
+  every migration that rewrites data.
+
 ## Adding a step
 
 A slice that needs a one-off step after its migration adds a row here, a `make` target that

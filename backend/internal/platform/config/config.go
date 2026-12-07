@@ -40,6 +40,12 @@ const (
 	DefaultVenueSyncOpenAlexWorks = 5000
 	// ORCID public API (FR-5.3); tests point it at a fake server.
 	DefaultORCIDBaseURL = "https://pub.orcid.org"
+	// The API server's PostgreSQL pool (slice 29.4, docs/performance.md): sized from make
+	// loadtest. The statement timeout stops a runaway query from holding a connection; it is
+	// above the 15 s HTTP write timeout because background jobs share the pool.
+	DefaultDBMaxConns         = 20
+	DefaultDBMinConns         = 2
+	DefaultDBStatementTimeout = 30 * time.Second
 	// Send limits per user (FR-16.10).
 	DefaultMessagesPerMinute = 30
 	DefaultMessagesPerDay    = 1000
@@ -145,9 +151,14 @@ const MinJWTSecretLen = 32
 // passwords, and JWTSecret and Storage.SecretKey are keys: never log them. LogValue logs only the safe fields.
 type Config struct {
 	DatabaseURL string
-	RedisURL    string
-	Port        int
-	LogLevel    slog.Level
+	// DBMaxConns, DBMinConns and DBStatementTimeout size the pool; a value DATABASE_URL names
+	// (pool_max_conns, pool_min_conns, statement_timeout) wins.
+	DBMaxConns         int
+	DBMinConns         int
+	DBStatementTimeout time.Duration
+	RedisURL           string
+	Port               int
+	LogLevel           slog.Level
 
 	// AppEnv is development or production (APP_ENV, default development).
 	AppEnv string
@@ -440,6 +451,20 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 
+	if cfg.DBMaxConns, err = parsePositive("DB_MAX_CONNS", getenv("DB_MAX_CONNS"), DefaultDBMaxConns); err != nil {
+		errs = append(errs, err)
+	}
+	if cfg.DBMinConns, err = parsePositive("DB_MIN_CONNS", getenv("DB_MIN_CONNS"), DefaultDBMinConns); err != nil {
+		errs = append(errs, err)
+	} else if cfg.DBMinConns > cfg.DBMaxConns && cfg.DBMaxConns > 0 {
+		errs = append(errs, errors.New("DB_MIN_CONNS must not be above DB_MAX_CONNS"))
+	}
+	if cfg.DBMaxConns > 1000 {
+		errs = append(errs, errors.New("DB_MAX_CONNS must be at most 1000"))
+	}
+	if cfg.DBStatementTimeout, err = parseDuration("DB_STATEMENT_TIMEOUT", getenv("DB_STATEMENT_TIMEOUT"), DefaultDBStatementTimeout); err != nil {
+		errs = append(errs, err)
+	}
 	if cfg.MessageEditWindow, err = parseDuration("MESSAGE_EDIT_WINDOW", getenv("MESSAGE_EDIT_WINDOW"), DefaultMessageEditWindow); err != nil {
 		errs = append(errs, err)
 	}
@@ -633,6 +658,9 @@ func (c Config) LogValue() slog.Value {
 		slog.String("app_env", c.AppEnv),
 		slog.Int("port", c.Port),
 		slog.String("log_level", c.LogLevel.String()),
+		slog.Int("db_max_conns", c.DBMaxConns),
+		slog.Int("db_min_conns", c.DBMinConns),
+		slog.Duration("db_statement_timeout", c.DBStatementTimeout),
 		slog.String("smtp_host", c.SMTPHost),
 		slog.Int("smtp_port", c.SMTPPort),
 		slog.String("smtp_tls", c.SMTPTLS),

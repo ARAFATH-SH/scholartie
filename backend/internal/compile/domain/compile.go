@@ -208,6 +208,14 @@ type Source struct {
 	LiveConfirmed bool
 }
 
+// Tally counts the compiles that ended in the last 24 hours, by whole hours (FR-15.4).
+// Failed includes timed_out; Cancelled is a queue entry that expired.
+type Tally struct {
+	Succeeded int
+	Failed    int
+	Cancelled int
+}
+
 // PDF is the project's latest PDF (FR-13.6).
 type PDF struct {
 	CompileID  string
@@ -289,6 +297,8 @@ type Store interface {
 	Project(ctx context.Context, projectID string) (mainFile, engine string, mainExists bool, err error)
 	// QueuedCount counts the queued jobs of every project.
 	QueuedCount(ctx context.Context) (int, error)
+	// Last24h counts the compiles that ended in the last 24 hours (FR-15.4).
+	Last24h(ctx context.Context) (Tally, error)
 	// Insert queues a job; *RunningError when the project has an active one.
 	Insert(ctx context.Context, j NewJob) (Job, error)
 	// Latest is the project's newest job; ErrNoCompile when there is none.

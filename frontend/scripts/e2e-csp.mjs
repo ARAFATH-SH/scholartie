@@ -12,7 +12,8 @@
 // It signs in as test1@example.com and admin@example.com with DEV_SEED_PASSWORD (from the
 // environment, or ../.env), makes a throwaway project and post and deletes them at the end,
 // also when a check fails. Without a compile worker the PDF step is skipped and said so.
-// E2E_BASE_URL (default http://localhost:3000) and E2E_CHROME are optional. Exits 1 on the
+// E2E_BASE_URL (default http://localhost:3000) and E2E_BROWSER (chrome or firefox, browser.mjs)
+// are optional. Exits 1 on the
 // first failed check.
 
 import assert from "node:assert/strict";
@@ -21,8 +22,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { chromium } from "playwright-core";
-
+import { browserName, launchBrowser } from "./browser.mjs";
 import { watchCsp } from "./csp-watch.mjs";
 
 const frontendDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -73,8 +73,8 @@ async function main() {
   const figure = path.join(dir, `csp-figure-${stamp}.jpg`);
   writeFileSync(figure, readFileSync(photo));
 
-  const executablePath = process.env.E2E_CHROME;
-  const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
+  const browser = await launchBrowser();
+  console.log(`browser: ${browserName} ${browser.version()}`);
   const problems = [];
   let user;
   let projectId;

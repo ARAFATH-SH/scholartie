@@ -382,6 +382,12 @@ func TestClaimFinishReleaseRetry(t *testing.T) {
 	if more, _ := s.ClaimJobs(ctx, 5, time.Minute); len(more) != 0 {
 		t.Errorf("a failed job was claimed: %+v", more)
 	}
+	// FR-15.4: bob's finish counted once (not the finish a newer request replaced), ada's
+	// giving up once; a retry that does not give up and old tallies count nothing.
+	d.exec("INSERT INTO embedding_job_tallies (hour, owner_type, succeeded) VALUES (date_trunc('hour', now(), 'UTC') - interval '24 hours', 'profile', 9)")
+	if st, err := s.Stats(ctx, ""); err != nil || st[0].OwnerType != domain.OwnerProfile || st[0].Succeeded24h != 1 || st[0].Failed24h != 1 {
+		t.Errorf("tallies = %+v, %v; want profile 1 succeeded, 1 failed", st, err)
+	}
 	// An expired lease lets another worker take the job.
 	d.exec("UPDATE profiles SET bio = 'x' WHERE user_id = $1", ada)
 	if _, err := s.ClaimJobs(ctx, 5, time.Millisecond); err != nil {

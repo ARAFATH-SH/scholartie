@@ -21,21 +21,40 @@ WHERE j.owner_type = due.owner_type AND j.owner_id = due.owner_id
 RETURNING j.owner_type, j.owner_id, j.generation, j.attempts, j.force, j.priority, j.next_try_at;
 
 -- name: FinishJob :execrows
-DELETE FROM embedding_jobs
-WHERE owner_type = @owner_type AND owner_id = @owner_id AND generation = @generation;
+-- Deletes the job and adds one to the hour's success tally (FR-15.4); no row when a newer
+-- request replaced the job. Tallies older than 30 days go.
+WITH done AS (
+    DELETE FROM embedding_jobs
+    WHERE embedding_jobs.owner_type = sqlc.arg(owner_type) AND embedding_jobs.owner_id = sqlc.arg(owner_id)
+      AND embedding_jobs.generation = sqlc.arg(generation)
+    RETURNING embedding_jobs.owner_type AS done_type
+), pruned AS (
+    DELETE FROM embedding_job_tallies WHERE hour < now() - interval '30 days'
+)
+INSERT INTO embedding_job_tallies AS t (hour, owner_type, succeeded)
+SELECT date_trunc('hour', now(), 'UTC'), done_type, 1 FROM done
+ON CONFLICT (hour, owner_type) DO UPDATE SET succeeded = t.succeeded + 1;
 
 -- name: ReleaseJob :exec
 UPDATE embedding_jobs SET leased_until = NULL
 WHERE owner_type = @owner_type AND owner_id = @owner_id;
 
 -- name: RetryJob :exec
-UPDATE embedding_jobs
-SET leased_until = NULL,
-    attempts     = attempts + 1,
-    next_try_at  = @next_try_at,
-    last_error   = @last_error,
-    failed_at    = CASE WHEN @failed::boolean THEN clock_timestamp() END
-WHERE owner_type = @owner_type AND owner_id = @owner_id AND generation = @generation;
+-- A job that gives up (failed) adds one to the hour's failure tally (FR-15.4).
+WITH retried AS (
+    UPDATE embedding_jobs
+    SET leased_until = NULL,
+        attempts     = attempts + 1,
+        next_try_at  = @next_try_at,
+        last_error   = @last_error,
+        failed_at    = CASE WHEN @failed::boolean THEN clock_timestamp() END
+    WHERE embedding_jobs.owner_type = sqlc.arg(owner_type) AND embedding_jobs.owner_id = sqlc.arg(owner_id)
+      AND embedding_jobs.generation = sqlc.arg(generation)
+    RETURNING embedding_jobs.owner_type AS retried_type, embedding_jobs.failed_at AS gave_up_at
+)
+INSERT INTO embedding_job_tallies AS t (hour, owner_type, failed)
+SELECT date_trunc('hour', now(), 'UTC'), retried_type, 1 FROM retried WHERE gave_up_at IS NOT NULL
+ON CONFLICT (hour, owner_type) DO UPDATE SET failed = t.failed + 1;
 
 -- name: ProfileSourceFields :one
 -- The public fields of a profile (AI-1.1) and whether its user may have an embedding:
@@ -321,4 +340,12 @@ SELECT owner_type,
        count(*) FILTER (WHERE failed_at IS NULL)::bigint     AS queued,
        count(*) FILTER (WHERE failed_at IS NOT NULL)::bigint AS failed
 FROM embedding_jobs
+GROUP BY owner_type;
+
+-- name: EmbeddingJobTallies :many
+-- The last 24 hours' finished embedding jobs per owner type (FR-15.4), by whole hours: the
+-- current hour and the 23 before it.
+SELECT owner_type, sum(succeeded)::bigint AS succeeded, sum(failed)::bigint AS failed
+FROM embedding_job_tallies
+WHERE hour > now() - interval '24 hours'
 GROUP BY owner_type;

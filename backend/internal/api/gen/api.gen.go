@@ -2429,6 +2429,16 @@ type CompileSkippedFileReason string
 // after 60 seconds (FR-13.5). `cancelled`: no worker took it within 5 minutes.
 type CompileStatus string
 
+// CompileTally Compile jobs that ended in the last 24 hours (FR-15.4).
+type CompileTally struct {
+	// Cancelled Waited in the queue too long and never ran.
+	Cancelled int `json:"cancelled"`
+
+	// Failed Failed, timed out, or lost with their worker.
+	Failed    int `json:"failed"`
+	Succeeded int `json:"succeeded"`
+}
+
 // Connection A connection (FR-7.4). The person fields describe the other user of the
 // connection; `connectionStatus` and `connectionRequestId` are the caller's own link
 // with that user, which on another user's list may be anything, `self` included.
@@ -2767,11 +2777,17 @@ type EmbeddingOwnerStats struct {
 	// Failed Owners whose text failed 5 times; they wait for their next change or a rebuild.
 	Failed int `json:"failed"`
 
+	// FailedLast24h Jobs that gave up after their last attempt in the last 24 hours (FR-15.4).
+	FailedLast24h int `json:"failedLast24h"`
+
 	// OwnerType What the embeddings belong to. A later slice adds post.
 	OwnerType EmbeddingOwnerStatsOwnerType `json:"ownerType"`
 
 	// Queued Owners waiting to be embedded, failed ones not counted.
 	Queued int `json:"queued"`
+
+	// SucceededLast24h Jobs that finished in the last 24 hours (FR-15.4).
+	SucceededLast24h int `json:"succeededLast24h"`
 
 	// Total Stored embeddings.
 	Total int `json:"total"`
@@ -2788,6 +2804,9 @@ type EmbeddingRebuild struct {
 
 // EmbeddingStats defines model for EmbeddingStats.
 type EmbeddingStats struct {
+	// CompilesLast24h Compile jobs that ended in the last 24 hours (FR-15.4).
+	CompilesLast24h CompileTally `json:"compilesLast24h"`
+
 	// Model The AI service's model as `name@revision`; null when it does not answer.
 	//
 	// Example: intfloat/multilingual-e5-base@d128750597153bb5987e10b1c3493a34e5a4502a

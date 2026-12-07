@@ -21,11 +21,14 @@ func estimate(profiles int) time.Duration {
 	return (time.Duration(float64(profiles)/profilesPerSecond) * time.Second).Round(time.Minute)
 }
 
-// Sample jobs still to embed, and those that failed five times; and sample profiles embedded.
+// Sample jobs still to embed, and those that failed five times: the sample profiles' and the
+// sample accounts' posts' (-posts); and sample profiles embedded.
 const sampleQueue = `
 SELECT count(*) FILTER (WHERE j.failed_at IS NULL), count(*) FILTER (WHERE j.failed_at IS NOT NULL)
-FROM embedding_jobs j JOIN sample_profiles s ON s.user_id = j.owner_id
-WHERE j.owner_type = 'profile'`
+FROM embedding_jobs j
+WHERE (j.owner_type = 'profile' AND EXISTS (SELECT 1 FROM sample_profiles s WHERE s.user_id = j.owner_id))
+   OR (j.owner_type = 'post' AND EXISTS (
+        SELECT 1 FROM posts p JOIN sample_profiles s ON s.user_id = p.author_id WHERE p.id = j.owner_id))`
 
 const sampleEmbedded = `
 SELECT count(*), (SELECT count(*) FROM sample_profiles)
@@ -78,7 +81,7 @@ func waitForEmbeddings(ctx context.Context, pool *pgxpool.Pool, out io.Writer, i
 		for len(window) > 2 && now.Sub(window[1].at) >= rateWindow {
 			window = window[1:]
 		}
-		line := fmt.Sprintf("Embedded %d of %d sample profiles; %d queued", q.embedded, q.total, q.pending)
+		line := fmt.Sprintf("Embedded %d of %d sample profiles; %d jobs queued (profiles and posts)", q.embedded, q.total, q.pending)
 		if done := window[0].pending - q.pending; done > 0 {
 			rate := float64(done) / now.Sub(window[0].at).Seconds()
 			left := time.Duration(float64(q.pending)/rate) * time.Second
