@@ -1,0 +1,81 @@
+# Memory profile for a server with less than 12 GB of RAM (2 vCPU, 8 GB: Azure Standard_B2ps_v2,
+# docs/deploy.md, "Azure (temporary)"). An override of docker-compose.prod.yml: deploy/deploy.sh
+# adds it by itself when /proc/meminfo says the machine has under 12 GB (DEPLOY_PROFILE=small
+# forces it, DEPLOY_PROFILE=large leaves it out). By hand:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.small.yml --env-file .env.prod ...
+#
+# A limit is a ceiling, not a reservation: a container uses what it needs and is killed (and
+# restarted) only above its limit. Sized for about 5 users. What the limits add up to, with one
+# compile sandbox (1 GiB, fixed in compile/internal/sandbox) running:
+#
+#   caddy 96m + web 384m + api 768m + postgres 1g + redis 128m + minio 384m + clamav 2g
+#   + ai 1536m + sync 256m + compile-worker 64m + one sandbox 1g = 7712 MiB (7.5 GiB)
+#
+# That is the worst case, with every service at its ceiling at once; normally the stack sits
+# around 3.5 to 4.5 GiB. The 8 GB swap file (deploy/server-setup.sh) covers a peak above RAM.
+# Why each limit:
+#   clamav   clamd holds its signatures in 1.2 to 1.5 GiB and briefly doubles that when it reloads
+#            after a daily update; 2g lets that spill into swap instead of killing the scanner.
+#            Kept on (FR-16.7): attachments wait for their scan.
+#   ai       the e5-base model (1.1 GB on disk) loaded by PyTorch needs about 1.3 GiB.
+#   postgres shared_buffers 256MB and effective_cache_size 1GB (the OS cache holds the rest);
+#            50 connections are enough for the API's pool of 20 and the admin tools.
+#   api, web, sync, minio, redis, caddy: well above what 5 users make them use.
+# CPUs: Docker refuses a limit above the machine's CPU count, so none is above 2; the AI service,
+# the web server and ClamAV get 1 so an embedding or a scan cannot starve the API.
+#
+# One compile at a time: each takes 1 CPU and 1 GiB.
+services:
+  caddy:
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 96m }
+
+  web:
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 384m }
+
+  api:
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 768m }
+
+  postgres:
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "effective_cache_size=1GB", "-c", "max_connections=50"]
+    shm_size: 128m
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 1g }
+
+  redis:
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128m }
+
+  minio:
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 384m }
+
+  clamav:
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 2g }
+
+  ai:
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 1536m }
+
+  sync:
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 256m }
+
+  compile-worker:
+    environment:
+      COMPILE_CONCURRENCY: "1"
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 64m }
