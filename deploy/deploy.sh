@@ -9,18 +9,34 @@
 #   deploy/deploy.sh logs [SERVICE]    follow the logs (Ctrl+C to stop)
 #   deploy/deploy.sh backup            back up now (the daily timer runs this)
 #   deploy/deploy.sh restore-test      restore the newest backup into a scratch database and compare
+#   deploy/deploy.sh restore DIR [--force]  restore a real backup (database and bucket) on a fresh
+#                                      server; refuses when there is data already, unless --force
 #   deploy/deploy.sh rollback TAG      start the images of an earlier deploy again (see below)
 #   deploy/deploy.sh migrate-down N    undo the newest N migrations (only before a rollback)
 #
 # Images are tagged with the git commit (IMAGE_TAG); .deploy-tag holds the live one and
 # .deploy-tag.previous the one before. Migrations run in the `migrate` service, once, before
 # the API starts (docker-compose.prod.yml).
+#
+# Memory profile: with under 12 GB of RAM it also reads docker-compose.small.yml (lower limits,
+# one compile at a time, a smaller PostgreSQL cache). DEPLOY_PROFILE=small or large forces it.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$root"
 envfile=.env.prod
-compose=(docker compose -f docker-compose.prod.yml --env-file "$envfile")
+
+# The memory profile: detected, never asked. 12 GB = 12582912 kB.
+profile=${DEPLOY_PROFILE:-auto}
+if [[ "$profile" == auto ]]; then
+	mem_kb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+	if (( mem_kb < 12582912 )); then profile=small; else profile=large; fi
+fi
+case "$profile" in
+	small) compose=(docker compose -f docker-compose.prod.yml -f docker-compose.small.yml --env-file "$envfile") ;;
+	large) compose=(docker compose -f docker-compose.prod.yml --env-file "$envfile") ;;
+	*) echo "deploy: DEPLOY_PROFILE must be small, large or auto" >&2; exit 1 ;;
+esac
 
 die() { echo "deploy: $*" >&2; exit 1; }
 step() { echo; echo "==> $*"; }
@@ -31,6 +47,8 @@ set -a
 # shellcheck disable=SC1090
 . "./$envfile"
 set +a
+# The docker group's id differs between servers; a copied .env.prod may hold another server's.
+if gid=$(getent group docker | cut -d: -f3) && [[ -n "$gid" ]]; then export DOCKER_GID=$gid; fi
 
 live_tag() { cat .deploy-tag 2>/dev/null || true; }
 export IMAGE_TAG=${IMAGE_TAG:-$(live_tag)}
@@ -88,7 +106,7 @@ cmd_deploy() {
 	previous=$(live_tag)
 	tag=$(git rev-parse --short=12 HEAD)
 	export IMAGE_TAG=$tag
-	echo "deploying $tag (live: ${previous:-none})"
+	echo "deploying $tag (live: ${previous:-none}); memory profile: $profile"
 
 	step "Build the images (the first build takes 30 to 60 minutes)"
 	"${compose[@]}" --profile compile build
@@ -178,6 +196,13 @@ cmd_restore_test() {
 	scripts/restore-test.sh "$@"
 }
 
+cmd_restore() {
+	export BACKUP_PRODUCTION=1 COMPOSE="${compose[*]}" BACKUP_ROOT=${BACKUP_ROOT:-$root/backups}
+	export BACKUP_NETWORK=scholartie_backend BACKUP_S3_ENDPOINT=minio:9000
+	scripts/restore.sh "$@"
+	wait_healthy 600 postgres redis minio api web sync caddy
+}
+
 cmd_rollback() {
 	local tag=${1:-}
 	[[ -n "$tag" ]] || die "usage: deploy/deploy.sh rollback TAG (the earlier tag is in .deploy-tag.previous: $(cat .deploy-tag.previous 2>/dev/null || echo none))"
@@ -210,12 +235,13 @@ case "${1:-}" in
 	deploy) cmd_deploy ;;
 	admin) shift; cmd_admin "$@" ;;
 	status)
-		echo "live: $(live_tag) (previous: $(cat .deploy-tag.previous 2>/dev/null || echo none)); compile: $(cat .deploy-compile 2>/dev/null || echo unknown)"
+		echo "live: $(live_tag) (previous: $(cat .deploy-tag.previous 2>/dev/null || echo none)); compile: $(cat .deploy-compile 2>/dev/null || echo unknown); memory profile: $profile"
 		"${compose[@]}" ps -a ;;
 	logs) shift; "${compose[@]}" logs -f --tail 200 "$@" ;;
 	backup) cmd_backup ;;
 	restore-test) shift; cmd_restore_test "$@" ;;
+	restore) shift; cmd_restore "$@" ;;
 	rollback) shift; cmd_rollback "$@" ;;
 	migrate-down) shift; cmd_migrate_down "$@" ;;
-	*) sed -n '2,20p' "$0"; exit 1 ;;
+	*) sed -n '2,23p' "$0"; exit 1 ;;
 esac

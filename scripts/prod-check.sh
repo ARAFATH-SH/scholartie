@@ -7,7 +7,9 @@
 # certificate authority (deploy/prod-check.override.yml) and Caddy on 127.0.0.1:18080/18443.
 # It removes everything it made at the end, also after a failure. The AI service, ClamAV and the
 # compile worker are left out unless AI=1, CLAMAV=1 / COMPILE=1 (memory; the API is only
-# degraded without AI, and uploads wait for their scan without ClamAV). Images are built for this machine's architecture: the server builds its own (arm64).
+# degraded without AI, and uploads wait for their scan without ClamAV). SMALL=1 adds
+# docker-compose.small.yml, the 8 GB profile, and checks that its limits and PostgreSQL settings
+# are the ones running. Images are built for this machine's architecture: the server builds its own (arm64).
 #
 # Checks: the compose file is valid; the API refuses unsafe production settings (SMTP without
 # TLS, a short secret) and starts on safe ones; every service becomes healthy; through Caddy
@@ -28,7 +30,9 @@ envfile=$work/env
 # over --env-file in the compose file's ${...}.
 clean_env=(env -i "PATH=$PATH" "HOME=$HOME")
 [[ -n "${DOCKER_HOST:-}" ]] && clean_env+=("DOCKER_HOST=$DOCKER_HOST")
-compose=("${clean_env[@]}" docker compose -p "$project" -f docker-compose.prod.yml -f deploy/prod-check.override.yml --env-file "$envfile")
+small=()
+[[ "${SMALL:-}" == 1 ]] && small=(-f docker-compose.small.yml)
+compose=("${clean_env[@]}" docker compose -p "$project" -f docker-compose.prod.yml "${small[@]}" -f deploy/prod-check.override.yml --env-file "$envfile")
 fails=0
 pass() { echo "  ok    $*"; }
 fail() { echo "  FAIL  $*"; fails=$((fails + 1)); }
@@ -174,10 +178,48 @@ code=$("${c[@]}" -o /dev/null -w '%{http_code}' "https://$files:18443/researchsp
 published=$(docker ps --filter "label=com.docker.compose.project=$project" --format '{{.Label "com.docker.compose.service"}} {{.Ports}}' | grep -- '->' | awk '{print $1}' | sort -u | tr '\n' ' ')
 [[ "$published" == "caddy " ]] && pass "only caddy publishes ports" || fail "services with published ports: $published"
 
+if [[ "${SMALL:-}" == 1 ]]; then
+	echo "==> The small (8 GB) profile"
+	# service:expected limit in bytes (docker-compose.small.yml); only services that run here.
+	total=0
+	for want in caddy:100663296 web:402653184 api:805306368 postgres:1073741824 redis:134217728 minio:402653184 sync:268435456 clamav:2147483648 ai:1610612736; do
+		svc=${want%%:*}; limit=${want##*:}
+		id=$("${compose[@]}" ps -q "$svc" 2>/dev/null || true)
+		[[ -n "$id" ]] || continue
+		got=$(docker inspect -f '{{.HostConfig.Memory}}' "$id")
+		if [[ "$got" == "$limit" ]]; then pass "$svc limited to $((limit / 1048576)) MiB"; else fail "$svc limit is $got, not $limit"; fi
+	done
+	sb=$("${compose[@]}" exec -T postgres psql -X -At -U researchsphere -d researchsphere -c "SHOW shared_buffers" | tr -d '\r')
+	ec=$("${compose[@]}" exec -T postgres psql -X -At -U researchsphere -d researchsphere -c "SHOW effective_cache_size" | tr -d '\r')
+	[[ "$sb" == 256MB && "$ec" == 1GB ]] && pass "postgres shared_buffers $sb, effective_cache_size $ec" || fail "postgres shared_buffers $sb, effective_cache_size $ec"
+	cc=$("${compose[@]}" --profile compile config | awk '/compile-worker:/{f=1} f && /COMPILE_CONCURRENCY:/{gsub(/"/,"",$2); print $2; exit}')
+	[[ "$cc" == 1 ]] && pass "COMPILE_CONCURRENCY is 1" || fail "COMPILE_CONCURRENCY is '$cc'"
+	echo "    memory in use now (docker stats):"
+	docker stats --no-stream --format '      {{.Name}} {{.MemUsage}}' $("${compose[@]}" ps -q) 2>/dev/null || true
+fi
+
+# One object in the bucket, so the backup and the restore carry storage as well as the database.
+minio_image=$("${compose[@]}" config --images minio | head -1)
+echo restore-check | docker run --rm -i --network "${project}_backend" --entrypoint mc -e HOME=/tmp \
+	-e "MC_HOST_dst=http://scholartie-api:$(grep '^S3_SECRET_KEY=' "$envfile" | cut -d"'" -f2)@minio:9000" \
+	"$minio_image" pipe dst/researchsphere/restore-check.txt >/dev/null && pass "stored one object" || fail "could not store the check object"
+
 echo "==> Backup and restore test"
 set -a; . "$envfile"; set +a
 export BACKUP_PRODUCTION=1 COMPOSE="${compose[*]}" BACKUP_ROOT="$work/backups" BACKUP_NETWORK="${project}_backend" BACKUP_S3_ENDPOINT=minio:9000
 if scripts/backup.sh && scripts/restore-test.sh; then pass "backup and restore-test"; else fail "backup or restore-test"; fi
+echo "==> Restore for real (deploy/deploy.sh restore, scripts/restore.sh)"
+newest=$(ls -d "$work"/backups/2*/ | sort | tail -1)
+psql_check() { "${compose[@]}" exec -T postgres psql -X -At -U researchsphere -d researchsphere -c "$1" | tr -d '\r'; }
+# Something to lose: an account the older backup does not have.
+psql_check "INSERT INTO users (email, password_hash) VALUES ('restore-check@example.org', 'x')" >/dev/null || fail "could not add the check's account"
+if scripts/restore.sh "$newest" >/dev/null 2>&1; then fail "restore ran over a database that has data without --force"; else pass "restore refuses a database with data (no --force)"; fi
+[[ "$(psql_check 'SELECT count(*) FROM users')" == 1 ]] && pass "the refused restore changed nothing" || fail "the refused restore changed the data"
+before=$(ls -d "$work"/backups/2*/ | wc -l)
+if out=$(scripts/restore.sh "$newest" --force 2>&1); then pass "restore --force ran and matched the manifest"; else fail "restore --force: $(tail -5 <<< "$out")"; fi
+grep '^Restore passed' <<< "$out" | sed 's/^/    /' || true
+[[ "$(psql_check 'SELECT count(*) FROM users')" == 0 ]] && pass "the backup's data replaced the account added after it" || fail "the account is still there after --force"
+(( $(ls -d "$work"/backups/2*/ | wc -l) == before + 1 )) && pass "--force saved what it replaced in a safety backup" || fail "no safety backup made"
 unset BACKUP_PRODUCTION
 if APP_ENV=production scripts/backup.sh >/dev/null 2>&1; then fail "backup ran with APP_ENV=production without BACKUP_PRODUCTION"; else pass "backup refuses production without BACKUP_PRODUCTION=1"; fi
 

@@ -203,7 +203,9 @@ off-site copy is set up by hand once ("Off-site copy" below).
 The whole procedure for the first deployment (`docs/decisions.md`, 2026-12-08): one Oracle Cloud
 Always Free server (Ampere A1, arm64, 4 CPUs, 24 GB memory, up to 200 GB disk), the site at
 `https://<name>.duckdns.org`, email through Gmail, the writing assistant through Groq. You need
-about two hours, most of it waiting for the first build.
+about two hours, most of it waiting for the first build. A temporary Azure server with the same
+setup is described in "Azure (temporary)" below, and "Moving to another server" says how to move
+from it to Oracle.
 
 **Never paste a password, token or key into a chat, an issue or a commit.** The scripts ask
 for them on the server and do not show what you type.
@@ -429,6 +431,7 @@ deploy/deploy.sh deploy
 | --- | --- |
 | `deploy/deploy.sh status` | Services, health, live version, whether compiles are on |
 | `deploy/deploy.sh logs [api]` | Follow the logs (all, or one service) |
+| `deploy/deploy.sh restore <backup-dir> [--force]` | Restore a real backup on a fresh server ("Moving to another server"); refuses when there is data, unless `--force` |
 | `docker stats` | Memory and CPU per container |
 | `df -h /` and `docker system df` | Disk |
 | `sudo reboot` | After kernel updates (`/var/run/reboot-required` exists); everything restarts by itself |
@@ -494,8 +497,163 @@ starts the production compose under its own name with fresh secrets and Caddy's 
 certificate authority (`scholartie.test`, ports 18080 and 18443), and checks it from the
 outside: the API's refusals of unsafe settings, health, HTTPS headers, routes, storage CORS,
 published ports, backup and restore test. It removes everything after. `AI=1`, `CLAMAV=1`,
-`COMPILE=1` add those services (memory). It does not prove the arm64 build, the server's
+`COMPILE=1` add those services (memory); `SMALL=1` adds the 8 GB profile
+(`docker-compose.small.yml`) and checks that its limits and PostgreSQL settings are the ones
+running. It also runs `deploy/deploy.sh restore`'s script against its own backup, refusing
+first and then restoring with `--force`. It does not prove the arm64 build, the server's
 kernel, Let's Encrypt, Gmail or Groq: the checklist of step 7 does.
+
+## Azure (temporary)
+
+The same production setup (Caddy, `<name>.duckdns.org` and `files.<name>.duckdns.org`, Gmail,
+Groq, MinIO, `docker-compose.prod.yml`) on one Azure for Students VM, until an Oracle A1 server
+can be had (`docs/decisions.md`, 2026-12-09). Only about 5 users are expected, so the 8 GB profile
+(`docker-compose.small.yml`) is used: the deploy detects it by itself, nothing to set. Steps 1,
+4 to 6 and 7 of "Production on Oracle Cloud" are the same here (accounts, settings, deploy,
+administrator, checks); this section replaces steps 2 and 3. **Not tested on a real Azure VM yet:**
+the checklist in step 7 is the proof.
+
+### The 8 GB profile
+
+`deploy/deploy.sh` reads `docker-compose.small.yml` when the machine has under 12 GB of RAM
+(`DEPLOY_PROFILE=small` or `large` forces it; `deploy/deploy.sh status` says which is in use).
+
+| | Limit (large profile) | Limit (small) | Why |
+| --- | --- | --- | --- |
+| ClamAV | 3 GB | 2 GB | kept on (FR-16.7); its signatures take 1.2 to 1.5 GB, and a reload after an update can spill into swap |
+| AI service | 3 GB, 2 CPUs | 1.5 GB, 1 CPU | the e5-base model in PyTorch needs about 1.3 GB |
+| PostgreSQL | 4 GB; `shared_buffers` 1 GB, `effective_cache_size` 3 GB | 1 GB; 256 MB and 1 GB; 50 connections | the operating system's cache does the rest |
+| API | 2 GB | 768 MB | |
+| Web, sync, MinIO | 1 GB each | 384, 256, 384 MB | |
+| Redis, Caddy, compile worker | 1 GB, 256 MB, 256 MB | 128, 96, 64 MB | |
+| Compiles at once | 2 | 1 | each takes 1 CPU and 1 GB |
+
+With one compile running, the limits add up to 7.5 GB: the worst case, every service at its
+ceiling. Normally the stack uses 3.5 to 4.5 GB, and the **8 GB swap file** that `server-setup.sh`
+makes on a small machine covers a peak. A limit is a ceiling, not a reservation. A container that
+passes its limit is killed and restarted by Docker. Look at `docker stats` after the first day.
+
+### 1. Accounts
+
+As in step 1 above, without Oracle's: DuckDNS, the Gmail app password, Groq and the
+repository's deploy key. Azure for Students needs your university email and no card (about $100
+of credit for 12 months; the portal's **Cost Management** shows what is left).
+
+### 2. Create the VM (by hand, in the Azure portal, <https://portal.azure.com>)
+
+1. **Create a resource**, **Virtual machine**. **Subscription**: Azure for Students. Make a new
+   **resource group** named `scholartie`. Region: one near your users that your subscription
+   allows (students' subscriptions allow only some regions).
+2. **Image:** `Ubuntu Server 26.04 LTS - Arm64`. If it is not listed, **See all images** and take
+   the newest Ubuntu LTS **Arm64** one (kernel needs Landlock ABI 8 for compiles: see
+   Troubleshooting, "Compiles unavailable"). **Security type:** Standard.
+3. **Size:** **See all sizes**, filter **Arm64**, and take `Standard_B2ps_v2` (2 vCPU, 8 GB). If
+   it is not offered in that region (or "not available for your subscription"), take
+   `Standard_B4pls_v2` (4 vCPU, 8 GB) or try another region. Both have 8 GB, so the small
+   profile applies.
+4. **Authentication:** SSH public key, username `azureuser`, **Use existing public key** and
+   paste your `~/.ssh/id_ed25519.pub` (make one with `ssh-keygen -t ed25519` if you have none).
+5. **Inbound ports:** allow **SSH (22)**, **HTTP (80)** and **HTTPS (443)**.
+6. **Disks:** OS disk **64 GiB**, type **Standard SSD**. Delete with VM: yes.
+7. **Networking:** let it create a new virtual network. **Public IP**: **Create new**, and under
+   it set **SKU Standard** and **Assignment Static** (so the address survives Stop and Start).
+   **NIC network security group**: Basic.
+8. **Review + create**, then Create. Open the new VM and copy its **public IP address**.
+9. **Open UDP 443** (HTTP/3, optional but the setup lists it): the VM, **Networking**, **Add
+   inbound port rule**: Protocol **UDP**, destination port `443`, action Allow, name
+   `https-udp`. Check that the rules for TCP 80 and TCP 443 are there too. Restrict SSH's source to your
+   own address if you have a fixed one.
+10. On duckdns.org put the IP in your name's "current ip" box and **update ip**; check with
+    `ping <name>.duckdns.org` and `ping files.<name>.duckdns.org` as in Oracle's step 2.10.
+
+### 3. First-time setup (on the server)
+
+Like Oracle's step 3, with the user `azureuser`:
+
+```bash
+ssh azureuser@<public IP>
+sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/ARAFATH-SH/researchsphere.git ~/scholartie   # or the git@ address
+cd ~/scholartie
+sudo deploy/server-setup.sh
+```
+
+The script sees that the image has no Oracle `REJECT` rule and says so: it **skips the iptables
+step**, because on Azure the firewall is the Network Security Group of step 2.9. It makes an
+**8 GB swap file** (the machine has under 12 GB), installs Docker and the timers, and asks for the
+DuckDNS name and token. Log out and in, then continue with Oracle's steps 4 and 5 (`gen-env.sh`,
+`deploy/deploy.sh deploy`). The first build takes longer than on Oracle's 4 CPUs: plan on 1 to 2
+hours (the AI service's and the sandbox's images are the slow ones). A B-series VM is burstable:
+a long build can use up its CPU credits and slow down; wait it out.
+
+### Save credit: Stop (deallocate)
+
+While nobody uses the site, **Stop** the VM in the portal (the **Stop** button, not `shutdown`
+inside the VM): it is then **deallocated** and the compute is not charged. A VM that you shut down
+from inside stays allocated and **keeps being charged**. The disk and the static IP still cost a
+little. **Start** it again in the portal: everything comes back by itself (Docker restarts the
+services; the DuckDNS timer updates the address within 5 minutes; with a static IP it does not
+change). Delete the whole resource group when you leave Azure ("Moving to another server").
+
+## Moving to another server (Azure to Oracle)
+
+The data is the database and the bucket; the secrets are in `.env.prod`. **Reuse the same
+`.env.prod`** (JWT secret, MinIO keys, database password, unsubscribe secret): a new one would sign
+everyone out, break the links in sent emails and make the backup's MinIO keys not match. The site
+is down from step 1 to step 7 (the restore takes minutes; the Oracle build is the long part, so to
+shorten the downtime do steps 4 and 5 first, keep Oracle's `duckdns.timer` off until step 7, and
+make the backup only after that). `<time>` below is the backup folder's name.
+
+1. **On Azure, stop the writers**, so no change is lost after the backup:
+   ```bash
+   cd ~/scholartie
+   docker compose -f docker-compose.prod.yml -f docker-compose.small.yml --env-file .env.prod \
+     stop caddy web api sync compile-worker
+   ```
+2. **Back up**: `deploy/deploy.sh backup`. It prints the folder, `backups/<time>`, and the number of
+   tables and objects; `cat backups/<time>/manifest.txt` is what the restore will check.
+3. **Stop Azure's DuckDNS timer**, or it would put Azure's address back every 5 minutes:
+   `sudo systemctl disable --now duckdns.timer`.
+4. **Prepare Oracle**: Oracle's steps 1 to 3 (account, server, ports in the Security List, the
+   clone, `sudo deploy/server-setup.sh`; it asks for the DuckDNS name and token again). Do **not**
+   run `gen-env.sh`.
+5. **Copy to Oracle**, from your own computer (the backup holds every account's data: delete your
+   copy when done):
+   ```bash
+   scp -r azureuser@<azure ip>:scholartie/backups/<time> .
+   scp azureuser@<azure ip>:scholartie/.env.prod .
+   scp -r <time> ubuntu@<oracle ip>:
+   scp .env.prod ubuntu@<oracle ip>:scholartie/.env.prod
+   ssh ubuntu@<oracle ip> 'chmod 600 ~/scholartie/.env.prod'
+   ```
+   (`deploy.sh` sets `DOCKER_GID` to this server's own, so a copied value does not matter.)
+6. **Deploy and restore on Oracle** (the large profile is chosen by itself: 24 GB). The deploy
+   builds the images and migrates an empty database; the restore then replaces it:
+   ```bash
+   cd ~/scholartie
+   deploy/deploy.sh deploy
+   deploy/deploy.sh restore ~/<time>
+   ```
+   The restore refuses, and changes nothing, if the database has accounts or the bucket has
+   objects; `--force` replaces them (and saves them to a new backup first). It also refuses a backup
+   from newer code than this checkout. It stops the services that write, restores the database
+   and the bucket, **compares every table's row count and the object count with `manifest.txt`**
+   (it stops and says so on any difference), then starts the services; the `migrate` service applies
+   any migration this code has beyond the backup's.
+7. **Change the DuckDNS address** to Oracle's: `sudo systemctl start duckdns` (Oracle's timer, if you
+   disabled it: `sudo systemctl enable --now duckdns.timer`), or by hand on duckdns.org. Wait for
+   `ping <name>.duckdns.org` to show Oracle's IP; Caddy gets the certificates in the first minute
+   (`deploy/deploy.sh logs caddy`).
+8. **Check**: sign in with an existing account (the same password works; if you stayed signed in
+   you may be asked once), open a project and its files and figures, run a compile, send a message.
+   Then step 7 of Oracle's list. Run `deploy/deploy.sh backup` once on Oracle.
+9. **Delete the Azure VM**: in the portal open the resource group `scholartie` and **Delete resource
+   group** (it removes the VM, disk, public IP and network; a stopped VM still costs for its disk and
+   IP). Keep your copy of the backup for a week, then delete it.
+
+Not moved: Redis (rate-limit windows, nothing lasting), the TLS certificates (Caddy asks Let's
+Encrypt again) and the AI model (downloaded again on the first start; embeddings are in the
+database). The compile image is built on the new server.
 
 ## Adding a step
 
