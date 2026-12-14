@@ -3,9 +3,9 @@
 # volume on the first start (or by `make ai-fetch-model`) and kept across rebuilds
 # (docs/decisions.md). Build from the repository root: docker compose build ai.
 
-FROM ghcr.io/astral-sh/uv:0.12.23 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.15 AS uv
 
-FROM python:3.12.15-slim-trixie AS build
+FROM python:3.15.2-slim-trixie AS build
 COPY --from=uv /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
@@ -15,7 +15,7 @@ COPY pyproject.toml uv.lock .python-version ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-dev --extra model --no-install-project
 
-FROM python:3.12.15-slim-trixie
+FROM python:3.15.2-slim-trixie
 RUN useradd --system --uid 10001 --home-dir /app --shell /usr/sbin/nologin ai \
     && mkdir -p /models && chown ai /models
 WORKDIR /app
