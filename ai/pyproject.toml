@@ -12,7 +12,7 @@ dependencies = [
 # The real model. Only the Docker image installs it (uv sync --extra model); CI and the
 # unit tests use a stub encoder, so they never download torch or the model.
 model = [
-    "sentence-transformers==6.2.0",
+    "sentence-transformers==6.3.0",
     "torch==2.15.0",
 ]
 
@@ -20,7 +20,7 @@ model = [
 dev = [
     "httpx==0.28.1",
     "pytest==9.2.0",
-    "ruff==0.17.3",
+    "ruff==0.17.6",
 ]
 
 [tool.uv]
