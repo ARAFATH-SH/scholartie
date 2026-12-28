@@ -31,7 +31,7 @@ x-restart: &restart
 services:
   caddy:
     <<: *restart
-    image: caddy:2.10@sha256:c3d7ee5d2b11f9dc54f947f68a734c84e9c9666c92c88a7f30b9cba5da182adb
+    image: caddy:2.11@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN in .env.prod}
       FILES_DOMAIN: ${FILES_DOMAIN:?set FILES_DOMAIN in .env.prod}
@@ -91,7 +91,7 @@ services:
         limits: { cpus: "1.5", memory: 1g }
 
   migrate:
-    image: migrate/migrate:v4.18.3@sha256:39b59b389634e43bb3f2d4e94bc1edef0775ec2a9a3540ce6a2cf330e5daae55
+    image: migrate/migrate:v4.20.1@sha256:76cc2074cb6642631f34a898ced71e6aeaa6b1a4d78c4daa743275a22e0c5be7
     command: ["-path", "/migrations", "-database", "postgres://${POSTGRES_USER:-researchsphere}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-researchsphere}?sslmode=disable", "up"]
     volumes:
       - ./backend/db/migrations:/migrations:ro
@@ -269,7 +269,7 @@ services:
   # the same release has (docs/decisions.md, 2026-12-08). Limits as in docker-compose.yml.
   clamav:
     <<: *restart
-    image: clamav/clamav-debian:1.4.6@sha256:806639a6e3a45ae1d6f3932722c3e016e5b93452f93d444538f697c39d6af16b
+    image: clamav/clamav-debian:1.5.4@sha256:6982509b9e1415bf23cb49d0c55872fdd57fd2b92be33fa26d487da42d322076
     environment:
       CLAMD_CONF_StreamMaxLength: 210M
       CLAMD_CONF_MaxFileSize: 210M
